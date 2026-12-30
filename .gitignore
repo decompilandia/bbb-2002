@@ -5,3 +5,5 @@ Cuninst.exe
 bbb.asm
 *.dat
 *.DAT
+extracted/
+ghidra-out/proj/
