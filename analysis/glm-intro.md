@@ -1,0 +1,1 @@
+<tool_call>exec<arg_key>cmd</arg_key><arg_value>sed -n '1473,1600p' ~/workspace/bbb-2002/decomp/batches/batch-16.c</arg_value></tool_call><tool_call>exec<arg_key>cmd</arg_key><arg_value>grep -n "FUN_004323e0\|0x004323e0" ~/workspace/bbb-2002/decomp/batches/batch-16.c | head -5</arg_value></tool_call>
