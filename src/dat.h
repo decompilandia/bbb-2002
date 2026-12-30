@@ -1,5 +1,6 @@
 /*
  * BBB 2002 DAT File Loader Header
+ * Binary DAT format with section directory parsing
  */
 
 #ifndef BBB_DAT_H
@@ -34,6 +35,16 @@ typedef enum {
     SECTION_COUNT
 } SectionType;
 
+/* GRAPH entry header structure */
+typedef struct __attribute__((packed)) {
+    uint32_t offset;        /* Offset from section start */
+    uint32_t size;          /* Size of image data */
+    uint16_t width;         /* Image width */
+    uint16_t height;        /* Image height */
+    uint16_t format;        /* Format: 0=RAW, 1=RLE, 2=RGB565 */
+    uint16_t flags;         /* Additional flags */
+} GraphEntry;
+
 /* Initialization and shutdown */
 bool dat_init(const char *primary_path);
 void dat_shutdown(void);
@@ -50,5 +61,22 @@ size_t dat_read_section(DatType type, const char *section_tag,
 /* Accessors */
 const char *dat_get_path(DatType type);
 uint32_t dat_get_size(DatType type);
+
+/* GRAPH-specific functions */
+
+/* Get number of images in GRAPH section */
+int dat_graph_get_count(void);
+
+/* Load GRAPH section header (entry table) */
+bool dat_graph_load_headers(GraphEntry **entries, int *count);
+
+/* Load raw image data in RGB565 format (caller must free) */
+void *dat_graph_load_image(int image_id, uint16_t *width, uint16_t *height, uint32_t *size);
+
+/* Convert RGB565 to RGBA8888 (caller must free) */
+void *dat_graph_rgb565_to_rgba(void *rgb565_data, int width, int height);
+
+/* Debug: dump section info */
+void dat_dump_sections(DatType type);
 
 #endif /* BBB_DAT_H */
