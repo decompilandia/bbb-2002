@@ -17,14 +17,18 @@ TOOLS = [
   "parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}},
 ]
 
-def call(payload):
+PROVIDERS=[("https://opencode.ai/inference/go","custom.opencode-go","opencode.ai","beam-contributor"),
+           ("https://www.freeai.com/api","custom.freeai","www.freeai.com","cheaperinference/beam-contributor")]
+def call(payload, prov=0):
+    base,conn,host,model = PROVIDERS[0] if prov%4==0 else PROVIDERS[1]
+    payload=dict(payload); payload["model"]=model
     data = json.dumps(payload).encode()
-    req = urllib.request.Request(BASE+"/v1/chat/completions", data=data, method="POST")
+    req = urllib.request.Request(base+"/v1/chat/completions", data=data, method="POST")
     req.add_header("User-Agent","opencode/1.0 (linux; x86_64)")
     req.add_header("Accept","application/json")
     req.add_header("x-opencode-session", str(uuid.uuid4()))
     req.add_header("Content-Type","application/json")
-    add_surrogate_to_request(req, "custom.opencode-go", allowed_hosts=["opencode.ai"])
+    add_surrogate_to_request(req, conn, allowed_hosts=[host])
     with urllib.request.urlopen(req, timeout=180) as r:
         return read_json_response(r)
 
@@ -42,7 +46,7 @@ def run_tool(name, args):
         return f"ERROR: {e}"
     return "unknown tool"
 
-def agent(task_id, brief, outpath=None):
+def agent(task_id, brief, outpath=None, prov=0):
     t0=time.time()
     msgs=[{"role":"system","content":"You are a focused reverse-engineering worker in repo ~/workspace/bbb-2002 (BBB 2002 decomp). Be terse. Use tools. WRITE your output file early, then refine. Never commit. Finish with a short report."},
           {"role":"user","content":brief}]
@@ -50,9 +54,9 @@ def agent(task_id, brief, outpath=None):
         try:
             payload={"model":MODEL,"messages":msgs,"max_tokens":8192}
             if step<7: payload["tools"]=TOOLS
-            res=call(payload)
+            res=call(payload,prov)
         except Exception as e:
-            print(f"[{task_id}] API error step {step}: {e}",flush=True); time.sleep(5); continue
+            print(f"[{task_id}] API error step {step}: {e}",flush=True); time.sleep(min(60,10*(step+1))); continue
         m=res["choices"][0]["message"]; msgs.append(m)
         tcs=m.get("tool_calls") or []
         if not tcs:
@@ -71,6 +75,6 @@ def agent(task_id, brief, outpath=None):
 
 if __name__=="__main__":
     tasks=json.load(open(sys.argv[1]))
-    threads=[threading.Thread(target=agent,args=(t["id"],t["brief"],t.get("out"))) for t in tasks]
+    threads=[threading.Thread(target=agent,args=(t["id"],t["brief"],t.get("out"),i)) for i,t in enumerate(tasks)]
     [t.start() for t in threads]; [t.join() for t in threads]
     print("SWARM DONE")
