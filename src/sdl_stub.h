@@ -28,6 +28,7 @@
 /* Renderer flags */
 #define SDL_RENDERER_ACCELERATED    0x00000002
 #define SDL_RENDERER_PRESENTVSYNC   0x00000004
+typedef struct {int x,y,w,h;} SDL_Rect;
 
 /* Pixel formats */
 #define SDL_PIXELFORMAT_RGB565  0x00000000
