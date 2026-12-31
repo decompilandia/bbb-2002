@@ -99,6 +99,9 @@ int game_get_alive_count(void);
 DayPhase game_get_phase(void);
 int game_get_day(void);
 const char *game_get_phase_name(DayPhase phase);
+int game_get_day_of_week(void);
+const char *game_get_day_name(void);
+bool game_is_paredao_day(void);
 
 /* Paredão/Elimination voting logic */
 void game_start_voting(int nom1, int nom2, int nom3);
@@ -110,5 +113,8 @@ bool game_is_voting_active(void);
 /* State queries */
 GameState *game_get_state(void);
 bool game_is_participant_active(int id);
+
+/* Simulation */
+void game_simulate_week(void);
 
 #endif /* BBB_GAME_H */

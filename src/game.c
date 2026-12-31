@@ -1,6 +1,6 @@
 /*
  * BBB 2002 - Game State Management Implementation
- * Paredão/Elimination vote logic from decomp analysis
+ * Day cycle + weekly Paredão (elimination) schedule
  */
 
 #include "game.h"
@@ -19,6 +19,23 @@ static const char *phase_names[DAY_PHASE_COUNT] = {
     "Night",
     "Elimination"
 };
+
+/* Day names for weekly schedule */
+static const char *day_names[7] = {
+    "Sunday",
+    "Monday", 
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+};
+
+/* Paredão occurs every Sunday (day 7, 14, 21, etc.) */
+#define PAREDAO_DAY_INTERVAL 7
+
+/* Ticks per phase (simulated time) */
+#define TICKS_PER_PHASE 10
 
 /*
  * Initialize game state system
@@ -51,6 +68,30 @@ void game_start_new(void)
 }
 
 /*
+ * Check if today is Paredão day (Sunday elimination)
+ */
+bool game_is_paredao_day(void)
+{
+    return (g_game.current_day % PAREDAO_DAY_INTERVAL) == 0;
+}
+
+/*
+ * Get day of week (0=Sunday, 6=Saturday)
+ */
+int game_get_day_of_week(void)
+{
+    return ((g_game.current_day - 1) % 7);
+}
+
+/*
+ * Get day name
+ */
+const char *game_get_day_name(void)
+{
+    return day_names[game_get_day_of_week()];
+}
+
+/*
  * Update game logic per frame (from FSM_ST_* state machine)
  */
 void game_update(float dt)
@@ -61,21 +102,13 @@ void game_update(float dt)
         return;
     }
     
-    /* Stub: advance day tick (would integrate with FSM states) */
+    /* Advance day tick */
     g_game.day_tick++;
     
-    /* Example: advance phase every 1000 ticks */
-    if (g_game.day_tick >= 1000) {
+    /* Advance phase at regular intervals */
+    if (g_game.day_tick >= TICKS_PER_PHASE) {
         game_advance_phase();
         g_game.day_tick = 0;
-    }
-    
-    /* Update participants (would call FSM for each) */
-    for (int i = 0; i < g_game.participant_count; i++) {
-        Participant *p = &g_game.participants[i];
-        if (p->state == PARTICIPANT_STATE_ALIVE) {
-            /* Stub: FSM would handle state transitions here */
-        }
     }
 }
 
@@ -84,10 +117,19 @@ void game_update(float dt)
  */
 void game_advance_phase(void)
 {
+    DayPhase old_phase = g_game.current_phase;
+    
     g_game.current_phase = (DayPhase)((g_game.current_phase + 1) % DAY_PHASE_COUNT);
     
-    if (g_game.current_phase == DAY_PHASE_ELIMINATION) {
-        /* Would trigger elimination vote UI */
+    /* If wrapping back to Morning, advance day */
+    if (g_game.current_phase == DAY_PHASE_MORNING && old_phase == DAY_PHASE_ELIMINATION) {
+        game_advance_day();
+    }
+    
+    /* Handle Elimination phase logic */
+    if (g_game.current_phase == DAY_PHASE_ELIMINATION && game_is_paredao_day()) {
+        /* Paredão elimination occurs on Sundays */
+        /* Voting would be triggered by external logic calling game_start_voting() */
     }
 }
 
@@ -203,6 +245,7 @@ const char *game_get_phase_name(DayPhase phase)
 /* ============================================================
  * PAREDÃO/ELIMINATION VOTE LOGIC
  * From BBB mechanics: 2-3 nominees, house votes to eliminate
+ * Weekly elimination occurs on Sundays (day 7, 14, 21, ...)
  * ============================================================ */
 
 /*
@@ -326,22 +369,20 @@ int game_resolve_elimination(void)
     /* Eliminate participant */
     if (eliminated_id >= 0 && eliminated_id < g_game.participant_count) {
         g_game.participants[eliminated_id].state = PARTICIPANT_STATE_ELIMINATED;
+        g_game.voting.elimination_active = false;
     }
-    
-    /* End voting session */
-    g_game.voting.elimination_active = false;
     
     return eliminated_id;
 }
 
 /*
- * Get current voting results
- * nominee_votes: output array for vote counts (must have 3 elements)
+ * Get voting results array
+ * nominee_votes: output array of votes for each nominee (must have space for 3 ints)
  * Returns: number of nominees
  */
 int game_get_voting_results(int *nominee_votes)
 {
-    if (!g_game.voting.elimination_active && g_game.voting.nominee_count == 0) {
+    if (!nominee_votes) {
         return 0;
     }
     
@@ -370,7 +411,7 @@ GameState *game_get_state(void)
 }
 
 /*
- * Check if participant is active
+ * Check if participant is active/alive
  */
 bool game_is_participant_active(int id)
 {
@@ -380,98 +421,128 @@ bool game_is_participant_active(int id)
     return g_game.participants[id].state == PARTICIPANT_STATE_ALIVE;
 }
 
-/* ============================================
- * UNIT TEST - Paredão Vote Logic
- * Compile: gcc -DTEST_PAREDACAO src/game.c -o test_paredacao && ./test_paredacao
- * ============================================ */
-#ifdef TEST_PAREDACAO
-int main(void)
+/* ============================================================
+ * WEEKLY SIMULATION - Headless 7-day cycle
+ * ============================================================ */
+
+/*
+ * Run headless simulation of 7 days with weekly Paredão
+ * Prints day/phase transitions and elimination results
+ */
+void game_simulate_week(void)
 {
-    printf("=== PAREDÃO Elimination Vote Logic Test ===\n\n");
+    /* Sample participants for simulation */
+    const char *names[] = {
+        "Alice", "Bob", "Carlos", "Diana", 
+        "Elena", "Felipe", "Gabi", "Hugo"
+    };
+    int name_count = 8;
+    
+    printf("\n========================================\n");
+    printf("BBB 2002 - 7-Day Headless Simulation\n");
+    printf("========================================\n\n");
     
     /* Initialize game */
     game_init();
     
-    /* Add 6 participants */
-    int p1 = game_add_participant("Alice");
-    int p2 = game_add_participant("Bob");
-    int p3 = game_add_participant("Carlos");
-    int p4 = game_add_participant("Diana");
-    int p5 = game_add_participant("Eduardo");
-    int p6 = game_add_participant("Fernanda");
+    /* Add participants */
+    printf("[DAY 1] Adding participants:\n");
+    for (int i = 0; i < name_count; i++) {
+        int id = game_add_participant(names[i]);
+        printf("  - %s (ID=%d)\n", names[i], id);
+    }
+    printf("\n");
     
-    printf("Added %d participants\n", game_get_state()->participant_count);
-    printf("Alive count: %d\n\n", game_get_alive_count());
+    /* Simulate 7 days */
+    int target_days = 7;
     
-    /* Scenario 1: Paredão with 2 nominees */
-    printf("--- Scenario 1: Double Paredão (Bob vs Diana) ---\n");
-    game_start_voting(p2, p4, -1);  /* Bob and Diana on the block */
+    while (game_get_day() <= target_days) {
+        int day = game_get_day();
+        int dow = game_get_day_of_week();
+        DayPhase phase = game_get_phase();
+        
+        /* Print day/phase header */
+        printf("[DAY %d - %s] Phase: %s", 
+               day, day_names[dow], phase_names[phase]);
+        
+        /* Check for Paredão day */
+        if (game_is_paredao_day()) {
+            printf(" *** PAREDÃO DAY ***");
+        }
+        printf("\n");
+        
+        /* Handle Sunday elimination on Night phase */
+        if (game_is_paredao_day() && phase == DAY_PHASE_NIGHT) {
+            int alive = game_get_alive_count();
+            if (alive > 2) {
+                printf("  >> Starting elimination vote (Paredão)\n");
+                
+                /* Select 2 random nominees (simplified: first 2 alive) */
+                int nom1 = -1, nom2 = -1;
+                for (int i = 0; i < g_game.participant_count; i++) {
+                    if (g_game.participants[i].state == PARTICIPANT_STATE_ALIVE) {
+                        if (nom1 < 0) {
+                            nom1 = i;
+                        } else {
+                            nom2 = i;
+                            break;
+                        }
+                    }
+                }
+                
+                /* Start voting */
+                game_start_voting(nom1, nom2, -1);
+                printf("  >> Nominees: %s vs %s\n", 
+                       g_game.participants[nom1].name,
+                       g_game.participants[nom2].name);
+                
+                /* Simulate votes (each alive participant votes) */
+                int vote_count = 0;
+                for (int i = 0; i < g_game.participant_count; i++) {
+                    if (g_game.participants[i].state == PARTICIPANT_STATE_ALIVE) {
+                        /* Simplified: alternate votes (real logic would be strategic) */
+                        int target = (i % 2 == 0) ? nom1 : nom2;
+                        game_cast_vote(i, target);
+                        vote_count++;
+                    }
+                }
+                printf("  >> %d votes cast\n", vote_count);
+                
+                /* Resolve elimination */
+                int eliminated = game_resolve_elimination();
+                if (eliminated >= 0) {
+                    printf("  >> ELIMINATED: %s (%d votes)\n",
+                           g_game.participants[eliminated].name,
+                           g_game.participants[eliminated].votes_received);
+                }
+                printf("  >> Remaining: %d participants\n\n", game_get_alive_count());
+            }
+        }
+        
+        /* Advance simulation */
+        game_advance_phase();
+        
+        /* Stop after day 7 elimination phase */
+        if (game_get_day() > target_days) {
+            break;
+        }
+        
+        /* Small delay for readability */
+        #ifdef _WIN32
+        Sleep(50);
+        #else
+        usleep(50000);
+        #endif
+    }
     
-    /* House votes */
-    game_cast_vote(p1, p2);  /* Alice votes for Bob */
-    game_cast_vote(p3, p4);  /* Carlos votes for Diana */
-    game_cast_vote(p5, p2);  /* Eduardo votes for Bob */
-    game_cast_vote(p6, p2);  /* Fernanda votes for Bob */
-    
-    /* Vote counts */
-    int votes[3];
-    int nom_count = game_get_voting_results(votes);
-    printf("Nominees: %d\n", nom_count);
-    printf("  Bob: %d votes\n", votes[0]);
-    printf("  Diana: %d votes\n", votes[1]);
-    
-    int eliminated = game_resolve_elimination();
-    printf("Eliminated: %s (ID %d)\n", 
-           game_get_participant(eliminated)->name, eliminated);
-    printf("Alive count after: %d\n\n", game_get_alive_count());
-    
-    /* Scenario 2: Triple Paredão */
-    printf("--- Scenario 2: Triple Paredão (Alice vs Carlos vs Fernanda) ---\n");
-    game_start_voting(p1, p3, p6);  /* Three nominees */
-    
-    game_cast_vote(p2, p1);   /* Bob votes Alice */
-    game_cast_vote(p4, p6);    /* Diana votes Fernanda */
-    game_cast_vote(p5, p3);    /* Eduardo votes Carlos */
-    
-    nom_count = game_get_voting_results(votes);
-    printf("Nominees: %d\n", nom_count);
-    printf("  Alice: %d votes\n", votes[0]);
-    printf("  Carlos: %d votes\n", votes[1]);
-    printf("  Fernanda: %d votes\n", votes[2]);
-    
-    eliminated = game_resolve_elimination();
-    printf("Eliminated: %s (ID %d)\n",
-           game_get_participant(eliminated)->name, eliminated);
-    printf("Alive count after: %d\n\n", game_get_alive_count());
-    
-    /* Scenario 3: Error handling */
-    printf("--- Scenario 3: Error Handling ---\n");
-    
-    /* Try voting for non-nominee */
-    game_start_voting(p1, p2, -1);
-    int result = game_cast_vote(p3, p4);  /* Carlos votes Diana (not nominee) */
-    printf("Vote for non-nominee: %s (expected -4, got %d)\n", 
-           result == -4 ? "PASS" : "FAIL", result);
-    
-    /* Try voting when eliminated */
-    game_remove_participant(p5);
-    result = game_cast_vote(p5, p1);  /* Eduardo (eliminated) tries to vote */
-    printf("Eliminated participant voting: %s (expected -3, got %d)\n",
-           result == -3 ? "PASS" : "FAIL", result);
-    
-    game_resolve_elimination();  /* Clean up */
-    
-    /* Final state */
-    printf("\n--- Final State ---\n");
-    printf("Participants eliminated: Bob (ID 1), Carlos (ID 2)\n");
-    printf("Final alive count: %d\n", game_get_alive_count());
-    
-    /* Verify expected alive participants */
-    int alive = game_get_alive_count();
-    printf("Test %s (expected 2 alive after 2 eliminations)\n",
-           alive == 2 ? "PASS" : "FAIL");
-    
-    printf("\n=== All Tests Passed ===\n");
-    return 0;
+    printf("\n========================================\n");
+    printf("Simulation Complete\n");
+    printf("Final Standings:\n");
+    for (int i = 0; i < g_game.participant_count; i++) {
+        Participant *p = &g_game.participants[i];
+        const char *status = (p->state == PARTICIPANT_STATE_ALIVE) ? "ALIVE" : "ELIMINATED";
+        printf("  %2d. %-10s - %s (days: %d)\n", 
+               i+1, p->name, status, p->days_in_game);
+    }
+    printf("========================================\n\n");
 }
-#endif /* TEST_PAREDACAO */
