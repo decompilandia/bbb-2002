@@ -1,0 +1,96 @@
+# gptokeyb mapping file for BBB 2002 (Big Brother Brasil 2002)
+# PortMaster Controller Configuration
+# Version: rc0 r20
+#
+# Game Controls:
+# - Navigation: D-pad / Left Stick
+# - Select: A / Enter
+# - Back/Cancel: B / Escape
+# - Menu: Start
+# - Pause: Select
+# - Quick Save: L1
+# - Quick Load: R1
+
+# ============================================
+# CONTROLLER BUTTON MAPPING
+# ============================================
+
+# D-pad / Left Stick - Arrow keys
+Up =	KEY_UP
+Down =	KEY_DOWN
+Left =	KEY_LEFT
+Right =	KEY_RIGHT
+
+# Face Buttons
+A =	KEY_ENTER		# Select/Confirm
+B =	KEY_ESCAPE		# Back/Cancel/Exit
+X =	KEY_SPACE		# Action/Interact
+Y =	KEY_F1		# Help/Info
+
+# Shoulder Buttons
+L1 =	KEY_F5		# Quick Save
+R1 =	KEY_F9		# Quick Load
+L2 =	KEY_MINUS		# Rotate Left / Previous
+R2 =	KEY_EQUAL		# Rotate Right / Next
+
+# Start/Select Buttons
+Start =	KEY_RETURN		# Main Menu/Pause
+Select =	KEY_P		# Pause Game
+
+# Left/Right Stick Click
+L3 =	KEY_M		# Toggle Music
+R3 =	KEY_S		# Toggle Sound
+
+# ============================================
+# MENU SHORTCUTS
+# ============================================
+# F1 - Help
+# F2 - Options
+# F3 - Save Menu
+# F4 - Load Menu
+# F5 - Quick Save
+# F9 - Quick Load
+# F10 - Screenshot (if available)
+# F12 - Debug Mode (if compiled)
+
+# ============================================
+# SPECIAL CONTROLLER COMBOS
+# ============================================
+# Start + Select - Exit Game (forced quit)
+# Select + L1 - Volume Up
+# Select + R1 - Volume Down
+# Start + A - Confirm (alternate)
+# Start + B - Cancel (alternate)
+
+# ============================================
+# DEADZONE CONFIGURATION
+# ============================================
+# Adjust analog stick deadzone (0-32767)
+# Default: 5000 (recommended for most controllers)
+Deadzone = 5000
+
+# ============================================
+# REPEAT RATE
+# ============================================
+# Key repeat rate in milliseconds
+# Lower = faster repeat
+KeyRepeat = 150
+
+# Initial delay before repeat
+KeyDelay = 500
+
+# ============================================
+# CONTROLLER NOTES
+# ============================================
+# Tested controllers:
+# - Xbox 360/One Controller
+# - PlayStation 3/4/5 DualShock/DualSense
+# - Nintendo Switch Pro Controller
+# - 8BitDo series controllers
+# - Generic USB gamepads
+#
+# Button labels:
+# A = Confirm (bottom button on Xbox layout)
+# B = Cancel (right button on Xbox layout)
+# X = Action (left button on Xbox layout)
+# Y = Menu (top button on Xbox layout)
