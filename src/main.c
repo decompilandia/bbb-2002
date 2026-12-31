@@ -22,6 +22,10 @@
 #include "game.h"
 #include "needs.h"
 #include "ppm_render.h"
+#include "house_render.h"
+#include "house_input.h"
+#include "hud.h"
+#include "selftest.h"
 
 /* Global state equivalents from decomp */
 static SDL_Window *g_window = NULL;
@@ -171,6 +175,8 @@ int main(int argc, char *argv[])
         } else if (!strcmp(argv[i], "--play")) {
             int n = (i + 1 < argc && argv[i+1][0] != '-') ? atoi(argv[++i]) : 700;
             return run_play(n);
+        } else if (!strcmp(argv[i], "--selftest")) {
+            return selftest_run();
         } else if (!strcmp(argv[i], "--season")) {
             unsigned seed = (i + 1 < argc && argv[i+1][0] != '-')
                             ? (unsigned)atoi(argv[++i]) : 2002u;
@@ -342,6 +348,8 @@ static void main_loop(void)
         /* Render frame */
         SDL_RenderClear(g_renderer);
         graph_render();
+        house_render_frame();
+        hud_render(house_input_selected() ? house_input_selected()->id : -1);
         menu_render();
         SDL_RenderPresent(g_renderer);
 
@@ -378,6 +386,7 @@ static void handle_event(const SDL_Event *event)
         {
             bool pressed = (event->type == SDL_MOUSEBUTTONDOWN);
             fsm_handle_mouse(event->button.x, event->button.y, pressed);
+            if (pressed) house_input_click(event->button.x, event->button.y);
             menu_handle_mouse(event->button.x, event->button.y, pressed);
         }
         break;

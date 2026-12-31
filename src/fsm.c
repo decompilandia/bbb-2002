@@ -412,3 +412,12 @@ const char *fsm_get_state_name(int state)
     }
     return STATE_NAMES[state];
 }
+
+/* Rodada 31: implementa o declarado em fsm.h (simulacao headless) */
+void fsm_run_simulation(int num_ticks)
+{
+    if (!g_fsm.initialized)
+        fsm_init();
+    for (int i = 0; i < num_ticks; i++)
+        fsm_update(1.0f / 60.0f);
+}

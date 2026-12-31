@@ -1,0 +1,114 @@
+[
+ {
+  "provider": "nemotron",
+  "slug": "casa-render-janela",
+  "seconds": 25.5,
+  "chars": 7258,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "mouse-casa-ordens",
+  "seconds": 24.1,
+  "chars": 4617,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "save-estado-real",
+  "seconds": 35.0,
+  "chars": 14499,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "audio-eventos",
+  "seconds": 16.9,
+  "chars": 4073,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "paredao-tela",
+  "seconds": 26.8,
+  "chars": 6817,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "hud-necessidades",
+  "seconds": 17.5,
+  "chars": 6575,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "menu-jogar-ligar",
+  "seconds": 9.4,
+  "chars": 2686,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "teste-headless-jogavel",
+  "seconds": 20.9,
+  "chars": 5170,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "movimento-suave",
+  "seconds": 36.9,
+  "chars": 5503,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "necessidades-autonomas",
+  "seconds": 41.5,
+  "chars": 3025,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "relacoes-aliancas",
+  "seconds": 52.5,
+  "chars": 6403,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "ciclo-dia-fases",
+  "seconds": 50.8,
+  "chars": 8151,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "prova-lider",
+  "seconds": 59.6,
+  "chars": 10311,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "log-eventos-tela",
+  "seconds": 33.0,
+  "chars": 6376,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "config-opcoes",
+  "seconds": 18.6,
+  "chars": 3653,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "screenshot-ppm-jogo",
+  "seconds": 45.9,
+  "chars": 5795,
+  "error": null
+ }
+]
