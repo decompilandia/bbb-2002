@@ -1,0 +1,1 @@
+<tool_call>exec<arg_key>cmd</arg_key><arg_value>cat "Big Brother Brasil/Setup.dat" 2>/dev/null | head -c 1000 | xxd | head -30</arg_value></tool_call><tool_call>exec<arg_key>cmd</arg_key><arg_value>grep -i "TYPES\|types" extracted/strings.txt 2>/dev/null || head -50 extracted/strings.txt</arg_value></tool_call>
