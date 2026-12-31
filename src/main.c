@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <string.h>
 
 #ifdef BBB_SDL_STUB
 #include "sdl_stub.h"
@@ -43,13 +44,143 @@ static void handle_event(const SDL_Event *event);
 static bool stub_load_and_test(const char *dat_path);
 #endif
 
+
+/* ---- Rodada 30: CLI jogavel headless (--help/--play/--season) ---- */
+static void print_usage(const char *prog)
+{
+    printf("Uso: %s [BBB.DAT] [opcoes]\n", prog);
+    printf("  --help, -h      esta ajuda\n");
+    printf("  --play [N]      joga N ticks headless (padrao 700): casa, participantes,\n");
+    printf("                  necessidades e paredao a cada 7 dias\n");
+    printf("  --season [seed] temporada completa ate o vencedor (seed padrao 2002)\n");
+    printf("  --ajuda         tela de ajuda\n");
+    printf("  --creditos      tela de creditos\n");
+    printf("Sem opcoes: janela SDL (ou teste headless no build BBB_SDL_STUB).\n");
+}
+
+/* Um paredao: lider indica, casa vota, eliminado sai. Retorna id ou -1. */
+static int run_paredao(int week)
+{
+    GameState *gs = game_get_state();
+    int alive[GAME_MAX_PARTICIPANTS], n = 0, nom[3], nn = 0, leader = -1;
+    for (int i = 0; i < gs->participant_count; i++)
+        if (game_is_participant_active(i)) alive[n++] = i;
+    if (n < 2) return -1;
+    if (n == 2) { nom[0] = alive[0]; nom[1] = alive[1]; nn = 2; }
+    else {
+        leader = alive[rand() % n];
+        while (nn < 3 && nn < n - 1) {
+            int c = alive[rand() % n], dup = 0;
+            if (c == leader) continue;
+            for (int k = 0; k < nn; k++) if (nom[k] == c) dup = 1;
+            if (!dup) nom[nn++] = c;
+        }
+    }
+    game_start_voting(nom[0], nom[1], nn > 2 ? nom[2] : -1);
+    for (int i = 0; i < n; i++) game_cast_vote(alive[i], nom[rand() % nn]);
+    int elim = game_resolve_elimination();
+    printf("[BBB] Semana %d: Lider=%s Paredao=%s/%s%s%s Eliminado=%s\n", week,
+           leader >= 0 ? gs->participants[leader].name : "Final",
+           gs->participants[nom[0]].name, gs->participants[nom[1]].name,
+           nn > 2 ? "/" : "", nn > 2 ? gs->participants[nom[2]].name : "",
+           elim >= 0 ? gs->participants[elim].name : "?");
+    if (elim >= 0) game_remove_participant(elim);
+    return elim;
+}
+
+static int run_season(unsigned seed)
+{
+    srand(seed);
+    game_start_new();
+    printf("[BBB] TEMPORADA COMPLETA (seed %u, %d participantes)\n",
+           seed, game_get_alive_count());
+    int week = 1;
+    while (game_get_alive_count() > 1 && week < 20) run_paredao(week++);
+    GameState *gs = game_get_state();
+    for (int i = 0; i < gs->participant_count; i++)
+        if (game_is_participant_active(i))
+            printf("[BBB] VENCEDOR: %s\n", gs->participants[i].name);
+    int ok = game_get_alive_count() == 1;
+    game_shutdown();
+    return ok ? 0 : 1;
+}
+
+static int run_play(int ticks)
+{
+    if (ticks <= 0) ticks = 700;
+    srand(2002);
+    fsm_init();
+    game_start_new();
+    GameState *gs = game_get_state();
+    Needs needs[GAME_MAX_PARTICIPANTS];
+    for (int i = 0; i < gs->participant_count; i++) {
+        needs_init(&needs[i]);
+        gs->participants[i].x = 80 + (i % 4) * 140;
+        gs->participants[i].y = 80 + (i / 4) * 120;
+    }
+    printf("[BBB] PLAY headless: %d ticks, %d participantes na casa\n",
+           ticks, game_get_alive_count());
+    int last_paredao_day = -1, week = 1;
+    int step = ticks / 10; if (step < 1) step = 1;
+    for (int t = 1; t <= ticks && game_get_alive_count() > 1; t++) {
+        fsm_update(1.0f / 60.0f);
+        game_update(1.0f / 60.0f);
+        for (int i = 0; i < gs->participant_count; i++) {
+            if (!game_is_participant_active(i)) continue;
+            needs_update(&needs[i], 0.05f);
+            if (needs[i].hunger < NEED_LOW) needs_apply_eat(&needs[i], 40.0f);
+            if (needs[i].sleep < NEED_LOW) needs_apply_sleep(&needs[i], 50.0f);
+            Participant *p = &gs->participants[i];
+            p->x += (rand() % 5) - 2; p->y += (rand() % 5) - 2;
+            if (p->x < 0) p->x = 0; if (p->x > 639) p->x = 639;
+            if (p->y < 0) p->y = 0; if (p->y > 479) p->y = 479;
+        }
+        if (game_is_paredao_day() && gs->current_day != last_paredao_day) {
+            last_paredao_day = gs->current_day;
+            run_paredao(week++);
+        }
+        if (t % step == 0 || t == ticks)
+            printf("[BBB] tick %d dia %d (%s) fase %s vivos %d pos0=(%d,%d)\n",
+                   t, gs->current_day, game_get_day_name(),
+                   game_get_phase_name(gs->current_phase),
+                   game_get_alive_count(),
+                   gs->participants[0].x, gs->participants[0].y);
+    }
+    printf("[BBB] PLAY fim: dia %d, %d vivos\n",
+           gs->current_day, game_get_alive_count());
+    game_shutdown();
+    fsm_shutdown();
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     const char *dat_path = "extracted/BBB.DAT";
     int result = 0;
 
-    if (argc > 1) {
-        dat_path = argv[1];
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
+            print_usage(argv[0]); return 0;
+        } else if (!strcmp(argv[i], "--ajuda")) {
+            printf("AJUDA\nSobreviva na casa: cuide das necessidades, faca aliancas\n"
+                   "e escape do paredao de domingo. Ultimo na casa vence.\n");
+            return 0;
+        } else if (!strcmp(argv[i], "--creditos")) {
+            printf("CREDITOS\nBig Brother Brasil 2002 - decompilacao por Palhaco Cosquinha\n");
+            return 0;
+        } else if (!strcmp(argv[i], "--play")) {
+            int n = (i + 1 < argc && argv[i+1][0] != '-') ? atoi(argv[++i]) : 700;
+            return run_play(n);
+        } else if (!strcmp(argv[i], "--season")) {
+            unsigned seed = (i + 1 < argc && argv[i+1][0] != '-')
+                            ? (unsigned)atoi(argv[++i]) : 2002u;
+            return run_season(seed);
+        } else if (argv[i][0] == '-') {
+            fprintf(stderr, "Opcao desconhecida: %s\n", argv[i]);
+            print_usage(argv[0]); return 2;
+        } else {
+            dat_path = argv[i];
+        }
     }
 
     printf("BBB 2002 SDL2 Port\n");
