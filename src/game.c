@@ -64,7 +64,9 @@ void game_shutdown(void)
  */
 void game_start_new(void)
 {
+    static const char *names[12] = {"Adriano","Alessandra","Andre","Bruno","Caetano","Cristina","Estela","Helena","Kleber Bambam","Serginho","Vanessa","Xaiane"};
     game_init();
+    for (int i=0;i<12;i++) game_add_participant(names[i]);
 }
 
 /*

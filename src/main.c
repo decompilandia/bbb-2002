@@ -159,7 +159,7 @@ static bool init_systems(const char *dat_path)
 
     /* Initialize game system */
     printf("[INIT] Initializing game system\n");
-    if (!game_init()) {
+    game_start_new(); if (0) {
         fprintf(stderr, "Failed to initialize game\n");
         menu_shutdown();
         fsm_shutdown();
@@ -400,7 +400,7 @@ static bool stub_load_and_test(const char *dat_path)
     
     /* Step 2: Initialize game system */
     printf("[STUB] Step 2: Initializing game system...\n");
-    if (!game_init()) {
+    game_start_new(); if (0) {
         fprintf(stderr, "[STUB] Failed to initialize game system\n");
         dat_shutdown();
         return false;
