@@ -409,7 +409,7 @@ static bool stub_load_and_test(const char *dat_path)
     
     /* Step 3: Load GRAPH section */
     printf("[STUB] Step 3: Loading GRAPH section...\n");
-    count = graph_load(dat_path, &entries);
+    if (!dat_graph_load_headers(&entries, &count)) count = 0;
     if (count <= 0) {
         fprintf(stderr, "[STUB] Failed to load GRAPH section\n");
         game_shutdown();
