@@ -7,8 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+
+#ifdef BBB_SDL_STUB
+#include "sdl_stub.h"
+#else
 #include <SDL2/SDL_audio.h>
 #include <SDL2/SDL_mixer.h>
+#endif
+
 #include "sound.h"
 #include "dat.h"
 
@@ -87,7 +93,7 @@ int sound_load_effect(int id, const void *data, size_t size)
     }
 
     /* Create chunk from memory (replaces DirectSound buffer creation) */
-    SDL_RWops *rw = SDL_RWFromConstMem(data, size);
+    SDL_RWops *rw = SDL_RWFromConstMem(data, (int)size);
     if (!rw) {
         return -1;
     }

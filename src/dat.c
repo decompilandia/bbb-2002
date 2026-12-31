@@ -19,16 +19,6 @@ typedef struct __attribute__((packed)) {
     uint32_t reserved[5];   /* Reserved fields */
 } SectionHeader;
 
-/* GRAPH entry header */
-typedef struct __attribute__((packed)) {
-    uint32_t offset;        /* Offset from section start */
-    uint32_t size;          /* Size of image data */
-    uint16_t width;         /* Image width */
-    uint16_t height;        /* Image height */
-    uint16_t format;        /* Format: 0=RAW, 1=RLE, 2=RGB565 */
-    uint16_t flags;         /* Additional flags */
-} GraphEntry;
-
 typedef struct {
     const char *path;
     FILE *fp;
@@ -262,53 +252,51 @@ int dat_graph_get_count(void)
     
     /* First 4 bytes typically contain count */
     uint32_t count = 0;
-    if (dat_read(DAT_TYPE_PRIMARY, offset, &count, sizeof(uint32_t)) == sizeof(uint32_t)) {
-        return (int)count;
-    }
-    
-    return 0;
+    dat_read(DAT_TYPE_PRIMARY, offset, &count, 4);
+    return (int)count;
 }
 
-/* Load GRAPH section header (entry table) */
+/* Load GRAPH section header entries */
 bool dat_graph_load_headers(GraphEntry **entries, int *count)
 {
+    if (!entries || !count) {
+        return false;
+    }
+    
     uint32_t offset, size;
-    
-    if (!entries || !count) return false;
-    
     if (!dat_find_section(DAT_TYPE_PRIMARY, "[GRAPH]", &offset, &size)) {
         return false;
     }
     
-    /* Read entry count */
+    /* Read entry count from start of section */
     uint32_t entry_count = 0;
-    if (dat_read(DAT_TYPE_PRIMARY, offset, &entry_count, sizeof(uint32_t)) != sizeof(uint32_t)) {
-        return false;
-    }
+    dat_read(DAT_TYPE_PRIMARY, offset, &entry_count, 4);
     
     if (entry_count == 0 || entry_count > 10000) {
         return false;
     }
     
-    /* Allocate entry table */
-    *entries = (GraphEntry *)malloc(entry_count * sizeof(GraphEntry));
-    if (!*entries) return false;
-    
-    /* Read entry headers */
-    size_t read_size = dat_read(DAT_TYPE_PRIMARY, offset + sizeof(uint32_t), 
-                                 *entries, entry_count * sizeof(GraphEntry));
-    
-    if (read_size != entry_count * sizeof(GraphEntry)) {
-        free(*entries);
-        *entries = NULL;
+    /* Allocate entry array */
+    GraphEntry *entry_array = malloc(entry_count * sizeof(GraphEntry));
+    if (!entry_array) {
         return false;
     }
     
-    *count = entry_count;
+    /* Read entries (skip first 4 bytes which is count) */
+    size_t bytes_read = dat_read(DAT_TYPE_PRIMARY, offset + 4, 
+                                  entry_array, entry_count * sizeof(GraphEntry));
+    
+    if (bytes_read != entry_count * sizeof(GraphEntry)) {
+        free(entry_array);
+        return false;
+    }
+    
+    *entries = entry_array;
+    *count = (int)entry_count;
     return true;
 }
 
-/* Load raw image data in RGB565 format */
+/* Load raw image data */
 void *dat_graph_load_image(int image_id, uint16_t *width, uint16_t *height, uint32_t *size)
 {
     GraphEntry *entries = NULL;
@@ -319,33 +307,29 @@ void *dat_graph_load_image(int image_id, uint16_t *width, uint16_t *height, uint
     }
     
     if (image_id < 0 || image_id >= count) {
-        free(entries);
         return NULL;
     }
     
     GraphEntry *entry = &entries[image_id];
     
-    /* Allocate buffer for image data */
-    void *buffer = malloc(entry->size);
-    if (!buffer) {
+    void *data = malloc(entry->size);
+    if (!data) {
         free(entries);
         return NULL;
     }
     
-    /* Find GRAPH section offset */
-    uint32_t section_offset, section_size;
-    if (!dat_find_section(DAT_TYPE_PRIMARY, "[GRAPH]", &section_offset, &section_size)) {
-        free(buffer);
+    uint32_t offset, section_size;
+    if (!dat_find_section(DAT_TYPE_PRIMARY, "[GRAPH]", &offset, &section_size)) {
+        free(data);
         free(entries);
         return NULL;
     }
     
-    /* Read image data */
-    uint32_t image_offset = section_offset + entry->offset;
-    size_t read_size = dat_read(DAT_TYPE_PRIMARY, image_offset, buffer, entry->size);
+    size_t bytes_read = dat_read(DAT_TYPE_PRIMARY, offset + entry->offset, 
+                                  data, entry->size);
     
-    if (read_size != entry->size) {
-        free(buffer);
+    if (bytes_read != entry->size) {
+        free(data);
         free(entries);
         return NULL;
     }
@@ -355,24 +339,25 @@ void *dat_graph_load_image(int image_id, uint16_t *width, uint16_t *height, uint
     if (size) *size = entry->size;
     
     free(entries);
-    return buffer;
+    return data;
 }
 
-/* Convert RGB565 to RGBA8888 for SDL2 */
+/* Convert RGB565 to RGBA8888 */
 void *dat_graph_rgb565_to_rgba(void *rgb565_data, int width, int height)
 {
-    if (!rgb565_data) return NULL;
+    if (!rgb565_data) {
+        return NULL;
+    }
     
-    uint32_t *rgba = (uint32_t *)malloc(width * height * sizeof(uint32_t));
-    if (!rgba) return NULL;
+    uint32_t *rgba = malloc(width * height * 4);
+    if (!rgba) {
+        return NULL;
+    }
     
-    uint16_t *src = (uint16_t *)rgb565_data;
-    uint32_t *dst = rgba;
+    uint16_t *rgb565 = (uint16_t *)rgb565_data;
     
     for (int i = 0; i < width * height; i++) {
-        uint16_t pixel = src[i];
-        
-        /* Extract RGB565 components */
+        uint16_t pixel = rgb565[i];
         uint8_t r = (pixel >> 11) & 0x1F;
         uint8_t g = (pixel >> 5) & 0x3F;
         uint8_t b = pixel & 0x1F;
@@ -382,8 +367,7 @@ void *dat_graph_rgb565_to_rgba(void *rgb565_data, int width, int height)
         g = (g << 2) | (g >> 4);
         b = (b << 3) | (b >> 2);
         
-        /* Convert to RGBA8888 (RGBA format) */
-        dst[i] = (r << 24) | (g << 16) | (b << 8) | 0xFF;
+        rgba[i] = (0xFF << 24) | (b << 16) | (g << 8) | r;
     }
     
     return rgba;
@@ -392,14 +376,16 @@ void *dat_graph_rgb565_to_rgba(void *rgb565_data, int width, int height)
 /* Debug: dump section info */
 void dat_dump_sections(DatType type)
 {
-    if (type >= DAT_TYPE_COUNT) return;
+    if (type >= DAT_TYPE_COUNT) {
+        return;
+    }
     
     printf("DAT file: %s (%u bytes)\n", g_dat_files[type].path, g_dat_files[type].size);
     printf("Sections: %d\n", g_section_counts[type]);
     
     for (int i = 0; i < g_section_counts[type]; i++) {
         SectionCache *sec = &g_sections[type][i];
-        printf("  [%d] %s: offset=%u, size=%u, entries=%u\n",
-               i, sec->tag, sec->offset, sec->size, sec->entry_count);
+        printf("  [%s] offset=%u size=%u entries=%u\n",
+               sec->tag, sec->offset, sec->size, sec->entry_count);
     }
 }

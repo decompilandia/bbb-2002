@@ -7,7 +7,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+
+#ifdef BBB_SDL_STUB
+#include "sdl_stub.h"
+#else
 #include <SDL2/SDL.h>
+#endif
+
 #include "graph.h"
 #include "dat.h"
 
@@ -269,18 +275,18 @@ SDL_Texture *graph_load_sprite(uint32_t sprite_id, uint32_t width, uint32_t heig
     }
 
     /* Create texture (actual decoding from DAT pending) */
-    SDL_Texture *tex = SDL_CreateTexture(g_graph.renderer,
-                                          SDL_PIXELFORMAT_RGB565,
-                                          SDL_TEXTUREACCESS_STATIC,
-                                          width, height);
-    
-    if (tex) {
-        g_graph.banks[sprite_id].texture = tex;
+    SDL_Texture *texture = SDL_CreateTexture(g_graph.renderer,
+                                              SDL_PIXELFORMAT_RGB565,
+                                              SDL_TEXTUREACCESS_STATIC,
+                                              width, height);
+    if (texture) {
+        g_graph.banks[sprite_id].texture = texture;
+        g_graph.banks[sprite_id].id = sprite_id;
         g_graph.banks[sprite_id].width = width;
         g_graph.banks[sprite_id].height = height;
     }
 
-    return tex;
+    return texture;
 }
 
 int graph_blit(SDL_Texture *src, int src_x, int src_y, int src_w, int src_h,
@@ -290,8 +296,8 @@ int graph_blit(SDL_Texture *src, int src_x, int src_y, int src_w, int src_h,
         return -1;
     }
 
-    SDL_Rect src_rect = {src_x, src_y, src_w, src_h};
-    SDL_Rect dst_rect = {dst_x, dst_y, dst_w, dst_h};
+    SDL_Rect src_rect = { src_x, src_y, src_w, src_h };
+    SDL_Rect dst_rect = { dst_x, dst_y, dst_w, dst_h };
 
     return SDL_RenderCopy(g_graph.renderer, src, &src_rect, &dst_rect);
 }
@@ -299,27 +305,17 @@ int graph_blit(SDL_Texture *src, int src_x, int src_y, int src_w, int src_h,
 int graph_blit_fast(SDL_Texture *src, int src_x, int src_y,
                     int dst_x, int dst_y, int w, int h)
 {
-    if (!g_graph.renderer || !src) {
-        return -1;
-    }
-
-    SDL_Rect src_rect = {src_x, src_y, w, h};
-    SDL_Rect dst_rect = {dst_x, dst_y, w, h};
-
-    return SDL_RenderCopy(g_graph.renderer, src, &src_rect, &dst_rect);
+    return graph_blit(src, src_x, src_y, w, h, dst_x, dst_y, w, h);
 }
 
 void graph_render(void)
 {
-    /* Present renderer */
-    if (g_graph.renderer) {
-        SDL_RenderPresent(g_graph.renderer);
-    }
+    /* Called each frame - placeholder for scene rendering */
 }
 
 uint32_t graph_get_sprite_count(void)
 {
-    return g_graph.header.record_count;
+    return g_graph.bank_count;
 }
 
 SDL_Renderer *graph_get_renderer(void)

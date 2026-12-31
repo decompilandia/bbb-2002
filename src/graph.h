@@ -8,7 +8,12 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+
+#ifdef BBB_SDL_STUB
+#include "sdl_stub.h"
+#else
 #include <SDL2/SDL.h>
+#endif
 
 /* Initialization */
 bool graph_init(SDL_Renderer *renderer);

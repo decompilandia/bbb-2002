@@ -6,7 +6,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+
+#ifdef BBB_SDL_STUB
+#include "sdl_stub.h"
+#else
 #include <SDL2/SDL.h>
+#endif
 
 #include "dat.h"
 #include "graph.h"
