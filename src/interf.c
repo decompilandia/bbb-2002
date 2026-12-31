@@ -417,17 +417,14 @@ void interf_assert_valid(void)
 }
 
 bool interf_validate_resources(void)
-/* Fix signedness warning */
+{
+    /* Fix signedness warning */
     for (int i = 0; i < SCREEN_COUNT; i++) {
         if (g_interface.screens[i].id != (ScreenID)i) {
             fprintf(stderr, "interf_validate_resources: screen %d ID mismatch\n", i);
             return false;
         }
         if (g_interface.screens[i].name == NULL) {
-            fprintf(stderr, "interf_validate_resources: screen %d missing name\n", i);
-            return false;
-        }
-    }
             fprintf(stderr, "interf_validate_resources: screen %d missing name\n", i);
             return false;
         }
