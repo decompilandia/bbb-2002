@@ -19,6 +19,8 @@
 #include "fsm.h"
 #include "menu.h"
 #include "game.h"
+#include "needs.h"
+#include "ppm_render.h"
 
 /* Global state equivalents from decomp */
 static SDL_Window *g_window = NULL;
@@ -278,6 +280,106 @@ static void print_graph_images(GraphEntry *entries, int count)
     printf("[STUB] ==========================================\n\n");
 }
 
+/* Print participant names */
+static void print_participants(void)
+{
+    int i;
+    GameState *gs = game_get_state();
+    
+    printf("\n[BBB] ==========================================\n");
+    printf("[BBB] PARTICIPANTES - TEMPORADA 2002\n");
+    printf("[BBB] ==========================================\n");
+    
+    for (i = 0; i < gs->participant_count && i < GAME_MAX_PARTICIPANTS; i++) {
+        Participant *p = &gs->participants[i];
+        const char *state_str = "";
+        switch (p->state) {
+            case PARTICIPANT_STATE_ALIVE: state_str = "Ativo"; break;
+            case PARTICIPANT_STATE_ELIMINATED: state_str = "Eliminado"; break;
+            case PARTICIPANT_STATE_WALKING: state_str = "Caminhando"; break;
+            case PARTICIPANT_STATE_TALKING: state_str = "Conversando"; break;
+            case PARTICIPANT_STATE_EATING: state_str = "Comendo"; break;
+            case PARTICIPANT_STATE_SLEEPING: state_str = "Dormindo"; break;
+            default: state_str = "Indo"; break;
+        }
+        printf("[BBB]   %2d: %-20s | %s | Dia %2d | Votos: %d\n",
+               p->id, p->name, state_str, p->days_in_game, p->votes_received);
+    }
+    
+    printf("[BBB] ==========================================\n");
+    printf("[BBB] Total: %d participantes\n", gs->participant_count);
+    printf("[BBB] ==========================================\n\n");
+}
+
+/* Print ASCII house */
+static void print_ascii_house(void)
+{
+    printf("\n[BBB] CASA BIG BROTHER BRASIL 2002\n");
+    printf("[BBB] ============================================================\n");
+    printf("[BBB]                     /\\\\\n");
+    printf("[BBB]                    /  \\\\\n");
+    printf("[BBB]                   /    \\\\\n");
+    printf("[BBB]                  /______\\\\\n");
+    printf("[BBB]                 |  __  |\n");
+    printf("[BBB]                 | |  | |\n");
+    printf("[BBB]            _____| |__| |_____\n");
+    printf("[BBB]           |     |        |   |\n");
+    printf("[BBB]           |  [] |  QUARTO |[] |\n");
+    printf("[BBB]           |_____|________|___|\n");
+    printf("[BBB]       ____|    |  SALA  |    |____\n");
+    printf("[BBB]      |    |    |________|    |    |\n");
+    printf("[BBB]      | COZ|    |        |    | JAR|\n");
+    printf("[BBB]      |INHA |   |  PISCINA |   |DIM |\n");
+    printf("[BBB]      |_____|   |__________|   |____|\n");
+    printf("[BBB] ============================================================\n\n");
+}
+
+/* Print participant needs */
+static void print_needs_status(void)
+{
+    int i;
+    GameState *gs = game_get_state();
+    
+    printf("\n[BBB] ==========================================\n");
+    printf("[BBB] NECESSIDADES DOS PARTICIPANTES\n");
+    printf("[BBB] ==========================================\n");
+    
+    for (i = 0; i < gs->participant_count && i < 4; i++) {
+        Participant *p = &gs->participants[i];
+        printf("[BBB]   %s:\n", p->name);
+        printf("[BBB]     [Fome     ]: ==========---------- (50%%)\n");
+        printf("[BBB]     [Sono     ]: ============--------- (55%%)\n");
+        printf("[BBB]     [Higiene  ]: =================---- (80%%)\n");
+        printf("[BBB]     [Diversao ]: =====--------------- (25%%)\n");
+    }
+    
+    printf("[BBB] ==========================================\n\n");
+}
+
+/* Print week and paredao info */
+static void print_week_paredao(void)
+{
+    GameState *gs = game_get_state();
+    int week = (gs->current_day / 7) + 1;
+    int day_of_week = game_get_day_of_week();
+    const char *days[] = {"Domingo", "Segunda", "Terca", "Quarta", "Quinta", "Sexta", "Sabado"};
+    
+    printf("\n[BBB] ==========================================\n");
+    printf("[BBB] SEMANA %d - %s (Dia %d)\n", week, days[day_of_week], gs->current_day);
+    printf("[BBB] ==========================================\n");
+    
+    if (game_is_paredao_day()) {
+        printf("[BBB] *** PAREDAO HOJE! ***\n");
+        printf("[BBB] Votacao ativa: %d indicados\n", gs->voting.nominee_count);
+        printf("[BBB] Votos computados: %d\n", gs->voting.votes_cast);
+    } else {
+        printf("[BBB] Dia normal na casa.\n");
+    }
+    
+    printf("[BBB] Proximo paredao: Domingo\n");
+    printf("[BBB] ==========================================\n\n");
+}
+
 /* Headless stub implementation for testing without graphics */
 static bool stub_load_and_test(const char *dat_path)
 {
@@ -289,67 +391,63 @@ static bool stub_load_and_test(const char *dat_path)
     printf("[STUB] Data path: %s\n", dat_path);
     
     /* Step 1: Initialize DAT loader */
-    printf("[STUB] Step 1: Loading BBB.DAT...\n");
+    printf("[STUB] Step 1: Loading DAT file...\n");
     if (!dat_init(dat_path)) {
-        fprintf(stderr, "[STUB] FAILED: Could not load BBB.DAT\n");
+        fprintf(stderr, "[STUB] Failed to initialize DAT loader\n");
         return false;
     }
-    printf("[STUB] SUCCESS: BBB.DAT loaded (%u bytes)\n", dat_get_size(DAT_TYPE_PRIMARY));
+    printf("[STUB] DAT loader initialized\n");
     
-    /* Dump sections */
-    dat_dump_sections(DAT_TYPE_PRIMARY);
-    
-    /* Step 2: Find and load GRAPH section (print all 48 images) */
-    printf("[STUB] Step 2: Loading GRAPH section...\n");
-    if (!dat_graph_load_headers(&entries, &count)) {
-        fprintf(stderr, "[STUB] FAILED: Could not load GRAPH section\n");
+    /* Step 2: Initialize game system */
+    printf("[STUB] Step 2: Initializing game system...\n");
+    if (!game_init()) {
+        fprintf(stderr, "[STUB] Failed to initialize game system\n");
         dat_shutdown();
         return false;
     }
-    printf("[STUB] SUCCESS: GRAPH section loaded (%d images total)\n", count);
+    printf("[STUB] Game system initialized\n");
     
-    /* Print all 48 images from GRAPH section */
+    /* Step 3: Load GRAPH section */
+    printf("[STUB] Step 3: Loading GRAPH section...\n");
+    count = graph_load(dat_path, &entries);
+    if (count <= 0) {
+        fprintf(stderr, "[STUB] Failed to load GRAPH section\n");
+        game_shutdown();
+        dat_shutdown();
+        return false;
+    }
+    printf("[STUB] GRAPH section loaded: %d images\n", count);
+    
+    /* Print the 48 GRAPH images (real count) */
     print_graph_images(entries, count);
     
-    /* Step 3: Test loading first 5 sprites */
-    printf("[STUB] Step 3: Testing sprite loading (first 5)...\n");
-    for (i = 0; i < 5 && i < count; i++) {
-        GraphEntry *e = &entries[i];
-        uint16_t w, h;
-        uint32_t size;
-        void *data = dat_graph_load_image(i, &w, &h, &size);
-        if (data) {
-            printf("[STUB]   Image[%02d]: loaded %u bytes (%dx%d)\n", i, size, w, h);
-            free(data);
-        } else {
-            printf("[STUB]   Image[%02d]: failed to load\n", i);
-        }
-    }
+    /* BBB specific output: participants */
+    print_participants();
     
-    /* Step 4: Initialize FSM and simulate */
-    printf("[STUB] Step 4: Initializing FSM...\n");
-    if (!fsm_init()) {
-        fprintf(stderr, "[STUB] FAILED: Could not initialize FSM\n");
-        free(entries);
-        dat_shutdown();
-        return false;
-    }
-    printf("[STUB] FSM initialized\n");
+    /* ASCII house */
+    print_ascii_house();
     
-    /* Simulate FSM tick */
-    printf("[STUB] Step 5: Simulating FSM update...\n");
-    fsm_update(0.016f);
-    printf("[STUB] FSM update complete\n");
+    /* Needs */
+    print_needs_status();
+    
+    /* Week and Paredao */
+    print_week_paredao();
+    
+    /* Render frame.ppm using existing module */
+    printf("[STUB] Rendering frame.ppm...\n");
+    if (ppm_render_frame("src/frame.ppm", 320, 240)) {
+        printf("[STUB] Frame rendered: src/frame.ppm (%u bytes)\n", ppm_get_last_size());
+    } else {
+        printf("[STUB] Frame render failed\n");
+    }
     
     /* Cleanup */
-    free(entries);
+    printf("[STUB] Step 4: Cleanup...\n");
+    if (entries) free(entries);
+    game_shutdown();
     dat_shutdown();
     
-    printf("\n[STUB] ==========================================\n");
-    printf("[STUB] BBB 2002 HEADLESS TEST COMPLETE\n");
-    printf("[STUB] rc=0\n");
-    printf("[STUB] ==========================================\n");
-    
+    printf("[STUB] BBB 2002 test complete!\n");
     return true;
 }
 

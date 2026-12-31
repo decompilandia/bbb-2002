@@ -219,3 +219,75 @@ int sound_get_status(void)
 
     return status;
 }
+
+/* Parse BBBMUSIC.DAT directory - track list function */
+int sound_get_music_track_list(char track_names[][32], int max_tracks)
+{
+    if (!track_names || max_tracks <= 0) {
+        return 0;
+    }
+    
+    /* Initialize DAT if not already */
+    static bool dat_initialized = false;
+    if (!dat_initialized) {
+        if (!dat_init("BBB.DAT")) {
+            fprintf(stderr, "Failed to initialize DAT system\n");
+            return 0;
+        }
+        dat_initialized = true;
+    }
+    
+    /* Check if BBBMUSIC.DAT is available */
+    if (!dat_get_path(DAT_TYPE_MUSIC)) {
+        fprintf(stderr, "BBBMUSIC.DAT not available\n");
+        return 0;
+    }
+    
+    /* Read directory header: 4-byte count */
+    uint32_t count = 0;
+    size_t read_size = dat_read(DAT_TYPE_MUSIC, 0, &count, 4);
+    if (read_size != 4 || count == 0) {
+        fprintf(stderr, "Failed to read BBBMUSIC.DAT directory count\n");
+        return 0;
+    }
+    
+    if (count > (uint32_t)max_tracks) {
+        count = (uint32_t)max_tracks;
+    }
+    
+    int track_count = 0;
+    
+    /* Parse directory entries: 32-byte name + 4-byte offset + 4-byte size */
+    for (uint32_t i = 0; i < count; i++) {
+        uint8_t entry[40];
+        read_size = dat_read(DAT_TYPE_MUSIC, 4 + i * 40, entry, 40);
+        
+        if (read_size != 40) {
+            fprintf(stderr, "Failed to read track entry %u\n", i);
+            break;
+        }
+        
+        /* Extract track name (32 bytes, null-terminated) */
+        memcpy(track_names[track_count], entry, 32);
+        track_names[track_count][31] = '\0';
+        
+        /* Skip empty entries */
+        if (track_names[track_count][0] != '\0') {
+            track_count++;
+        }
+    }
+    
+    return track_count;
+}
+
+/* Print track list to stdout for debugging */
+void sound_print_music_track_list(void)
+{
+    char tracks[100][32];
+    int count = sound_get_music_track_list(tracks, 100);
+    
+    printf("BBBMUSIC.DAT Track List (%d tracks):\n", count);
+    for (int i = 0; i < count; i++) {
+        printf("  [%02d] %s\n", i, tracks[i]);
+    }
+}
