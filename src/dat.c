@@ -1,125 +1,72 @@
 /*
  * BBB 2002 DAT File Loader
  * Handles BBB.DAT, BBBSOUND.DAT, BBBMUSIC.DAT
- * Binary section format with directory parsing
+ * Binary section format: 4-byte count + entries (32B each: name32 + uint32 offset + uint32 size)
  */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include "dat.h"
 
-/* Binary section header - matches original game format */
-typedef struct __attribute__((packed)) {
-    char tag[32];           /* Section tag like "[GRAPH]" */
-    uint32_t payload_size;  /* Size of section data */
-    uint32_t entry_count;   /* Number of entries if applicable */
-    uint32_t data_offset;   /* Offset to actual data */
-    uint32_t reserved[5];   /* Reserved fields */
-} SectionHeader;
+/* Directory entry: 32-byte name (null-terminated) + 4-byte offset + 4-byte size */
+#define DIR_ENTRY_SIZE 40
+#define MAX_DIR_ENTRIES 64
+
+typedef struct {
+    char name[32];
+    uint32_t offset;
+    uint32_t size;
+} DirEntry;
 
 typedef struct {
     const char *path;
     FILE *fp;
     uint32_t size;
-    bool is_binary;        /* True if binary format, false if text config */
+    DirEntry entries[MAX_DIR_ENTRIES];
+    int entry_count;
 } DatFile;
 
 static DatFile g_dat_files[DAT_TYPE_COUNT];
 
-/* Section directory cache */
-#define MAX_SECTIONS 64
-typedef struct {
-    char tag[32];
-    uint32_t offset;
-    uint32_t size;
-    uint32_t entry_count;
-} SectionCache;
-
-static SectionCache g_sections[DAT_TYPE_COUNT][MAX_SECTIONS];
-static int g_section_counts[DAT_TYPE_COUNT];
-
-/* Detect if file is binary DAT or text config */
-static bool detect_binary_format(FILE *fp)
+/* Parse 40-byte directory entries: 32-byte name + 4-byte offset + 4-byte size */
+static bool parse_directory(DatType type)
 {
-    uint8_t magic[4];
-    size_t pos = ftell(fp);
-    
-    fseek(fp, 0, SEEK_SET);
-    if (fread(magic, 1, 4, fp) != 4) {
-        fseek(fp, pos, SEEK_SET);
-        return false;
-    }
-    
-    fseek(fp, pos, SEEK_SET);
-    
-    /* BBB.DAT starts with section tag in binary format */
-    /* Check for '[' character indicating section tag */
-    return (magic[0] == '[');
-}
-
-/* Parse section directory from binary DAT */
-static bool parse_section_directory(DatType type)
-{
-    if (!g_dat_files[type].fp || !g_dat_files[type].is_binary) {
-        return false;
-    }
-    
     FILE *fp = g_dat_files[type].fp;
+    if (!fp) return false;
+    
     fseek(fp, 0, SEEK_SET);
     
-    g_section_counts[type] = 0;
+    /* First 4 bytes = number of entries */
+    uint32_t count;
+    if (fread(&count, 4, 1, fp) != 1) return false;
+    if (count > MAX_DIR_ENTRIES) count = MAX_DIR_ENTRIES;
     
-    /* Scan through file looking for section headers */
-    while (!feof(fp) && g_section_counts[type] < MAX_SECTIONS) {
-        SectionHeader header;
-        long pos = ftell(fp);
+    g_dat_files[type].entry_count = (int)count;
+    
+    /* Read each entry: name[32] + offset[4] + size[4] */
+    for (uint32_t i = 0; i < count; i++) {
+        uint8_t buffer[DIR_ENTRY_SIZE];
+        if (fread(buffer, 1, 36, fp) != 36) return false;
         
-        /* Read potential section header */
-        if (fread(&header, 1, sizeof(SectionHeader), fp) != sizeof(SectionHeader)) {
-            break;
-        }
+        /* Extract name (first 32 bytes, null-terminated) */
+        memcpy(g_dat_files[type].entries[i].name, buffer, 32);
+        g_dat_files[type].entries[i].name[31] = '\0';
         
-        /* Check if this looks like a section header */
-        if (header.tag[0] == '[' && header.payload_size > 0) {
-            /* Found a valid section */
-            SectionCache *sec = &g_sections[type][g_section_counts[type]];
-            
-            /* Extract tag (null-terminate) */
-            int tag_len = 32;
-            for (int i = 0; i < 32; i++) {
-                if (header.tag[i] == ']' || header.tag[i] == '\0') {
-                    tag_len = i + 1;
-                    break;
-                }
-            }
-            memcpy(sec->tag, header.tag, tag_len);
-            sec->tag[tag_len] = '\0';
-            
-            sec->offset = pos + sizeof(SectionHeader);
-            sec->size = header.payload_size;
-            sec->entry_count = header.entry_count;
-            
-            g_section_counts[type]++;
-            
-            /* Skip to next section */
-            fseek(fp, pos + sizeof(SectionHeader) + header.payload_size, SEEK_SET);
-        } else {
-            /* Not a section header, move forward */
-            fseek(fp, pos + 1, SEEK_SET);
-        }
+        /* Extract offset and size (after 32-byte name) */
+        memcpy(&g_dat_files[type].entries[i].offset, buffer + 32, 4);
+        g_dat_files[type].entries[i].size = 0; /* size = next offset, filled later */
     }
     
-    return g_section_counts[type] > 0;
+    return true;
 }
 
 bool dat_init(const char *primary_path)
 {
     memset(g_dat_files, 0, sizeof(g_dat_files));
-    memset(g_section_counts, 0, sizeof(g_section_counts));
     
-    /* Open BBB.DAT (primary data file) */
     g_dat_files[DAT_TYPE_PRIMARY].path = primary_path;
     g_dat_files[DAT_TYPE_PRIMARY].fp = fopen(primary_path, "rb");
     if (!g_dat_files[DAT_TYPE_PRIMARY].fp) {
@@ -131,35 +78,26 @@ bool dat_init(const char *primary_path)
     g_dat_files[DAT_TYPE_PRIMARY].size = ftell(g_dat_files[DAT_TYPE_PRIMARY].fp);
     fseek(g_dat_files[DAT_TYPE_PRIMARY].fp, 0, SEEK_SET);
     
-    g_dat_files[DAT_TYPE_PRIMARY].is_binary = 
-        detect_binary_format(g_dat_files[DAT_TYPE_PRIMARY].fp);
+    parse_directory(DAT_TYPE_PRIMARY);
     
-    /* Parse section directory if binary format */
-    if (g_dat_files[DAT_TYPE_PRIMARY].is_binary) {
-        parse_section_directory(DAT_TYPE_PRIMARY);
-        printf("Loaded %d sections from %s\n", g_section_counts[DAT_TYPE_PRIMARY], primary_path);
-    }
-    
-    /* Try to open BBBSOUND.DAT (23,654,868 bytes) */
+    /* Try to open BBBSOUND.DAT */
     g_dat_files[DAT_TYPE_SOUND].path = "BBBSOUND.DAT";
     g_dat_files[DAT_TYPE_SOUND].fp = fopen("BBBSOUND.DAT", "rb");
     if (g_dat_files[DAT_TYPE_SOUND].fp) {
         fseek(g_dat_files[DAT_TYPE_SOUND].fp, 0, SEEK_END);
         g_dat_files[DAT_TYPE_SOUND].size = ftell(g_dat_files[DAT_TYPE_SOUND].fp);
         fseek(g_dat_files[DAT_TYPE_SOUND].fp, 0, SEEK_SET);
-        g_dat_files[DAT_TYPE_SOUND].is_binary = true;
-        parse_section_directory(DAT_TYPE_SOUND);
+        parse_directory(DAT_TYPE_SOUND);
     }
     
-    /* Try to open BBBMUSIC.DAT (9,270,460 bytes) */
+    /* Try to open BBBMUSIC.DAT */
     g_dat_files[DAT_TYPE_MUSIC].path = "BBBMUSIC.DAT";
     g_dat_files[DAT_TYPE_MUSIC].fp = fopen("BBBMUSIC.DAT", "rb");
     if (g_dat_files[DAT_TYPE_MUSIC].fp) {
         fseek(g_dat_files[DAT_TYPE_MUSIC].fp, 0, SEEK_END);
         g_dat_files[DAT_TYPE_MUSIC].size = ftell(g_dat_files[DAT_TYPE_MUSIC].fp);
         fseek(g_dat_files[DAT_TYPE_MUSIC].fp, 0, SEEK_SET);
-        g_dat_files[DAT_TYPE_MUSIC].is_binary = true;
-        parse_section_directory(DAT_TYPE_MUSIC);
+        parse_directory(DAT_TYPE_MUSIC);
     }
     
     return true;
@@ -173,7 +111,6 @@ void dat_shutdown(void)
             g_dat_files[i].fp = NULL;
         }
     }
-    memset(g_section_counts, 0, sizeof(g_section_counts));
 }
 
 bool dat_find_section(DatType type, const char *section_tag,
@@ -183,13 +120,10 @@ bool dat_find_section(DatType type, const char *section_tag,
         return false;
     }
     
-    /* Search in cached section directory */
-    for (int i = 0; i < g_section_counts[type]; i++) {
-        SectionCache *sec = &g_sections[type][i];
-        
-        if (strcmp(sec->tag, section_tag) == 0) {
-            if (out_offset) *out_offset = sec->offset;
-            if (out_size) *out_size = sec->size;
+    for (int i = 0; i < g_dat_files[type].entry_count; i++) {
+        if (strcmp(g_dat_files[type].entries[i].name, section_tag) == 0) {
+            if (out_offset) *out_offset = g_dat_files[type].entries[i].offset;
+            if (out_size) *out_size = g_dat_files[type].entries[i].size;
             return true;
         }
     }
@@ -239,9 +173,6 @@ uint32_t dat_get_size(DatType type)
     return g_dat_files[type].size;
 }
 
-/* GRAPH-specific functions */
-
-/* Get number of images in GRAPH section */
 int dat_graph_get_count(void)
 {
     uint32_t offset, size;
@@ -250,13 +181,12 @@ int dat_graph_get_count(void)
         return 0;
     }
     
-    /* First 4 bytes typically contain count */
+    /* First 4 bytes contain image count */
     uint32_t count = 0;
     dat_read(DAT_TYPE_PRIMARY, offset, &count, 4);
     return (int)count;
 }
 
-/* Load GRAPH section header entries */
 bool dat_graph_load_headers(GraphEntry **entries, int *count)
 {
     if (!entries || !count) {
@@ -265,38 +195,39 @@ bool dat_graph_load_headers(GraphEntry **entries, int *count)
     
     uint32_t offset, size;
     if (!dat_find_section(DAT_TYPE_PRIMARY, "[GRAPH]", &offset, &size)) {
+        fprintf(stderr, "[GRAPH] Section not found\n");
         return false;
     }
     
-    /* Read entry count from start of section */
-    uint32_t entry_count = 0;
-    dat_read(DAT_TYPE_PRIMARY, offset, &entry_count, 4);
+    /* Read image count (first 4 bytes) */
+    uint32_t image_count = 0;
+    dat_read(DAT_TYPE_PRIMARY, offset, &image_count, 4);
     
-    if (entry_count == 0 || entry_count > 10000) {
+    if (image_count == 0 || image_count > 10000) {
+        fprintf(stderr, "[GRAPH] Invalid count: %u\n", image_count);
         return false;
     }
     
-    /* Allocate entry array */
-    GraphEntry *entry_array = malloc(entry_count * sizeof(GraphEntry));
-    if (!entry_array) {
+    /* Allocate entry array (20 bytes per image header) */
+    *entries = (GraphEntry *)malloc(image_count * sizeof(GraphEntry));
+    if (!*entries) {
         return false;
     }
     
-    /* Read entries (skip first 4 bytes which is count) */
-    size_t bytes_read = dat_read(DAT_TYPE_PRIMARY, offset + 4, 
-                                  entry_array, entry_count * sizeof(GraphEntry));
+    /* Read image headers starting at offset+4 */
+    size_t num_read = dat_read(DAT_TYPE_PRIMARY, offset + 4,
+                                *entries, image_count * sizeof(GraphEntry));
     
-    if (bytes_read != entry_count * sizeof(GraphEntry)) {
-        free(entry_array);
+    if (num_read != image_count * sizeof(GraphEntry)) {
+        free(*entries);
+        *entries = NULL;
         return false;
     }
     
-    *entries = entry_array;
-    *count = (int)entry_count;
+    *count = (int)image_count;
     return true;
 }
 
-/* Load raw image data */
 void *dat_graph_load_image(int image_id, uint16_t *width, uint16_t *height, uint32_t *size)
 {
     GraphEntry *entries = NULL;
@@ -307,85 +238,67 @@ void *dat_graph_load_image(int image_id, uint16_t *width, uint16_t *height, uint
     }
     
     if (image_id < 0 || image_id >= count) {
+        free(entries);
         return NULL;
     }
     
-    GraphEntry *entry = &entries[image_id];
+    GraphEntry *e = &entries[image_id];
     
-    void *data = malloc(entry->size);
+    /* Get GRAPH section offset */
+    uint32_t section_offset, section_size;
+    if (!dat_find_section(DAT_TYPE_PRIMARY, "[GRAPH]", &section_offset, &section_size)) {
+        free(entries);
+        return NULL;
+    }
+    
+    /* Allocate and read image data */
+    void *data = malloc(e->size);
     if (!data) {
         free(entries);
         return NULL;
     }
     
-    uint32_t offset, section_size;
-    if (!dat_find_section(DAT_TYPE_PRIMARY, "[GRAPH]", &offset, &section_size)) {
-        free(data);
-        free(entries);
-        return NULL;
-    }
+    /* Image data starts at section_offset + e->offset */
+    dat_read(DAT_TYPE_PRIMARY, section_offset + e->offset, data, e->size);
     
-    size_t bytes_read = dat_read(DAT_TYPE_PRIMARY, offset + entry->offset, 
-                                  data, entry->size);
-    
-    if (bytes_read != entry->size) {
-        free(data);
-        free(entries);
-        return NULL;
-    }
-    
-    if (width) *width = entry->width;
-    if (height) *height = entry->height;
-    if (size) *size = entry->size;
+    if (width) *width = e->width;
+    if (height) *height = e->height;
+    if (size) *size = e->size;
     
     free(entries);
     return data;
 }
 
-/* Convert RGB565 to RGBA8888 */
 void *dat_graph_rgb565_to_rgba(void *rgb565_data, int width, int height)
 {
-    if (!rgb565_data) {
-        return NULL;
-    }
+    if (!rgb565_data) return NULL;
     
-    uint32_t *rgba = malloc(width * height * 4);
-    if (!rgba) {
-        return NULL;
-    }
+    uint32_t *rgba = (uint32_t *)malloc(width * height * 4);
+    if (!rgba) return NULL;
     
-    uint16_t *rgb565 = (uint16_t *)rgb565_data;
+    uint16_t *src = (uint16_t *)rgb565_data;
     
     for (int i = 0; i < width * height; i++) {
-        uint16_t pixel = rgb565[i];
-        uint8_t r = (pixel >> 11) & 0x1F;
-        uint8_t g = (pixel >> 5) & 0x3F;
-        uint8_t b = pixel & 0x1F;
-        
-        /* Scale to 8-bit */
-        r = (r << 3) | (r >> 2);
-        g = (g << 2) | (g >> 4);
-        b = (b << 3) | (b >> 2);
-        
-        rgba[i] = (0xFF << 24) | (b << 16) | (g << 8) | r;
+        uint16_t pixel = src[i];
+        uint8_t r = ((pixel >> 11) & 0x1F) << 3;
+        uint8_t g = ((pixel >> 5) & 0x3F) << 2;
+        uint8_t b = (pixel & 0x1F) << 3;
+        uint8_t a = 255;
+        rgba[i] = (a << 24) | (b << 16) | (g << 8) | r;
     }
     
     return rgba;
 }
 
-/* Debug: dump section info */
 void dat_dump_sections(DatType type)
 {
-    if (type >= DAT_TYPE_COUNT) {
-        return;
-    }
+    if (type >= DAT_TYPE_COUNT) return;
     
-    printf("DAT file: %s (%u bytes)\n", g_dat_files[type].path, g_dat_files[type].size);
-    printf("Sections: %d\n", g_section_counts[type]);
-    
-    for (int i = 0; i < g_section_counts[type]; i++) {
-        SectionCache *sec = &g_sections[type][i];
-        printf("  [%s] offset=%u size=%u entries=%u\n",
-               sec->tag, sec->offset, sec->size, sec->entry_count);
+    printf("Sections in %s:\n", g_dat_files[type].path);
+    for (int i = 0; i < g_dat_files[type].entry_count; i++) {
+        printf("  [%s] offset=0x%x size=%u\n",
+               g_dat_files[type].entries[i].name,
+               g_dat_files[type].entries[i].offset,
+               g_dat_files[type].entries[i].size);
     }
 }

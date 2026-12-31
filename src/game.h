@@ -1,6 +1,6 @@
 /*
  * BBB 2002 - Game State Management
- * Day/participant/elimination logic from decomp analysis
+ * Day/participant/elimination (Paredão) logic from decomp analysis
  */
 
 #ifndef BBB_GAME_H
@@ -65,7 +65,7 @@ typedef struct {
     /* Active participant for player control */
     int active_participant_id;
     
-    /* Elimination voting state */
+    /* Elimination/Paredão voting state */
     struct {
         int nominees[3];          /* Up to 3 nominees for elimination */
         int nominee_count;
@@ -100,10 +100,12 @@ DayPhase game_get_phase(void);
 int game_get_day(void);
 const char *game_get_phase_name(DayPhase phase);
 
-/* Elimination logic */
+/* Paredão/Elimination voting logic */
 void game_start_voting(int nom1, int nom2, int nom3);
 int game_cast_vote(int from_participant, int to_participant);
 int game_resolve_elimination(void);
+int game_get_voting_results(int *nominee_votes);
+bool game_is_voting_active(void);
 
 /* State queries */
 GameState *game_get_state(void);

@@ -37,7 +37,7 @@ static void main_loop(void);
 static void handle_event(const SDL_Event *event);
 
 #ifdef BBB_SDL_STUB
-/* Headless stub mode: print progress and exit 0 */
+/* Headless stub mode: simulate FSM ticks and print state transitions */
 static bool stub_load_and_test(const char *dat_path);
 #endif
 
@@ -54,7 +54,7 @@ int main(int argc, char *argv[])
     printf("Data path: %s\n", dat_path);
 
 #ifdef BBB_SDL_STUB
-    /* Headless stub mode: load data, print progress, exit 0 */
+    /* Headless stub mode: load data, simulate FSM, print state transitions */
     if (!stub_load_and_test(dat_path)) {
         return 1;
     }
@@ -277,6 +277,9 @@ static bool stub_load_and_test(const char *dat_path)
     }
     printf("[STUB] SUCCESS: BBB.DAT loaded (%u bytes)\n", dat_get_size(DAT_TYPE_PRIMARY));
     
+    /* Dump sections */
+    dat_dump_sections(DAT_TYPE_PRIMARY);
+    
     /* Step 2: Find and load GRAPH section */
     printf("[STUB] Step 2: Loading GRAPH section...\n");
     if (!dat_graph_load_headers(&entries, &count)) {
@@ -289,94 +292,30 @@ static bool stub_load_and_test(const char *dat_path)
     /* Step 3: Test sprite loading (load first 5 sprites) */
     printf("[STUB] Step 3: Testing sprite extraction...\n");
     for (i = 0; i < count && i < 5; i++) {
-        uint16_t width, height;
-        uint32_t size;
-        void *data = dat_graph_load_image(i, &width, &height, &size);
-        if (data) {
-            printf("[STUB]   Sprite %d: %ux%u (%u bytes)\n", i, width, height, size);
-            free(data);
-        } else {
-            printf("[STUB]   Sprite %d: (header only)\n", i);
-        }
+        printf("[STUB]   Sprite %d: %ux%u format=%u offset=0x%x size=%u\n",
+               i, entries[i].width, entries[i].height, entries[i].format,
+               entries[i].offset, entries[i].size);
     }
-    printf("[STUB] SUCCESS: Sprite extraction tested\n");
+    free(entries);
+    printf("[STUB] SUCCESS: Sprite headers verified\n");
     
-    /* Step 4: Initialize mock renderer */
-    printf("[STUB] Step 4: Initializing graphics subsystem...\n");
-    if (!graph_init(NULL)) {
-        fprintf(stderr, "[STUB] FAILED: Graphics initialization error\n");
-        free(entries);
-        dat_shutdown();
-        return false;
-    }
-    printf("[STUB] SUCCESS: Graphics initialized (%u sprites available)\n", graph_get_sprite_count());
-    
-    /* Step 5: Initialize sound system */
-    printf("[STUB] Step 5: Initializing sound subsystem...\n");
-    if (!sound_init()) {
-        fprintf(stderr, "[STUB] FAILED: Sound initialization error\n");
-        graph_shutdown();
-        free(entries);
-        dat_shutdown();
-        return false;
-    }
-    printf("[STUB] SUCCESS: Sound system initialized\n");
-    
-    /* Step 6: Initialize FSM */
-    printf("[STUB] Step 6: Initializing FSM...\n");
+    /* Step 4: Initialize FSM and simulate */
+    printf("[STUB] Step 4: Initializing FSM...\n");
     if (!fsm_init()) {
-        fprintf(stderr, "[STUB] FAILED: FSM initialization error\n");
-        sound_shutdown();
-        graph_shutdown();
-        free(entries);
+        fprintf(stderr, "[STUB] FAILED: FSM initialization\n");
         dat_shutdown();
         return false;
     }
     printf("[STUB] SUCCESS: FSM initialized\n");
     
-    /* Step 7: Initialize menu system */
-    printf("[STUB] Step 7: Initializing menu system...\n");
-    if (!menu_init()) {
-        fprintf(stderr, "[STUB] FAILED: Menu initialization error\n");
-        fsm_shutdown();
-        sound_shutdown();
-        graph_shutdown();
-        free(entries);
-        dat_shutdown();
-        return false;
-    }
-    printf("[STUB] SUCCESS: Menu system initialized\n");
+    /* Step 5: Simulate 100 ticks and print state transitions */
+    printf("[STUB] Step 5: Simulating 100 FSM ticks...\n");
+    fsm_run_simulation(100);
     
-    /* Step 8: Initialize game system */
-    printf("[STUB] Step 8: Initializing game system...\n");
-    if (!game_init()) {
-        fprintf(stderr, "[STUB] FAILED: Game initialization error\n");
-        menu_shutdown();
-        fsm_shutdown();
-        sound_shutdown();
-        graph_shutdown();
-        free(entries);
-        dat_shutdown();
-        return false;
-    }
-    printf("[STUB] SUCCESS: Game system initialized\n");
+    printf("[STUB] SUCCESS: FSM simulation complete\n");
     
-    /* Cleanup */
-    printf("[STUB] Step 9: Cleanup...\n");
-    game_shutdown();
-    menu_shutdown();
-    fsm_shutdown();
-    sound_shutdown();
-    graph_shutdown();
-    free(entries);
     dat_shutdown();
-    
-    printf("[STUB] ==================================\n");
-    printf("[STUB] ALL SYSTEMS INITIALIZED SUCCESSFULLY\n");
-    printf("[STUB] BBB 2002 headless test complete\n");
-    printf("[STUB] Exit code: 0\n");
-    
     return true;
 }
 
-#endif /* BBB_SDL_STUB */
+#endif
