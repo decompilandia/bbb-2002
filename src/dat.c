@@ -183,7 +183,7 @@ int dat_graph_get_count(void)
     
     /* First 4 bytes contain image count */
     uint32_t count = 0;
-    dat_read(DAT_TYPE_PRIMARY, offset, &count, 4);
+    dat_read(DAT_TYPE_PRIMARY, offset+4, &count, 4);
     return (int)count;
 }
 
@@ -201,7 +201,7 @@ bool dat_graph_load_headers(GraphEntry **entries, int *count)
     
     /* Read image count (first 4 bytes) */
     uint32_t image_count = 0;
-    dat_read(DAT_TYPE_PRIMARY, offset, &image_count, 4);
+    dat_read(DAT_TYPE_PRIMARY, offset+4, &image_count, 4);
     
     if (image_count == 0 || image_count > 10000) {
         fprintf(stderr, "[GRAPH] Invalid count: %u\n", image_count);
@@ -214,14 +214,18 @@ bool dat_graph_load_headers(GraphEntry **entries, int *count)
         return false;
     }
     
-    /* Read image headers starting at offset+4 */
-    size_t num_read = dat_read(DAT_TYPE_PRIMARY, offset + 4,
-                                *entries, image_count * sizeof(GraphEntry));
-    
-    if (num_read != image_count * sizeof(GraphEntry)) {
-        free(*entries);
-        *entries = NULL;
-        return false;
+    /* Sequential: 20B section header, then per image 20B rec + RGB565 pixels */
+    uint32_t p = offset + 20;
+    for (uint32_t i = 0; i < image_count; i++) {
+        uint32_t rec[5];
+        if (dat_read(DAT_TYPE_PRIMARY, p, rec, 20) != 20) { free(*entries); *entries=NULL; return false; }
+        (*entries)[i].width = rec[0]*rec[2];
+        (*entries)[i].height = rec[1]*rec[3];
+        (*entries)[i].offset = p + 20 - offset;
+        (*entries)[i].size = (*entries)[i].width * (*entries)[i].height * 2;
+        (*entries)[i].format = 2;
+        (*entries)[i].flags = rec[4];
+        p += 20 + (*entries)[i].size;
     }
     
     *count = (int)image_count;

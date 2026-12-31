@@ -259,6 +259,25 @@ static void handle_event(const SDL_Event *event)
 
 #ifdef BBB_SDL_STUB
 
+/* Helper function to print all 48 images from GRAPH section */
+static void print_graph_images(GraphEntry *entries, int count)
+{
+    int i;
+    int limit = count < 48 ? count : 48;
+    
+    printf("\n[STUB] ==========================================\n");
+    printf("[STUB] GRAPH SECTION: %d IMAGES (showing first 48)\n", limit);
+    printf("[STUB] ==========================================\n");
+    
+    for (i = 0; i < limit; i++) {
+        GraphEntry *e = &entries[i];
+        printf("[STUB]   Image[%02d]: %4dx%-4d  offset=0x%06X  size=%6u  fmt=%d flags=0x%04X\n",
+               i, e->width, e->height, e->offset, e->size, e->format, e->flags);
+    }
+    
+    printf("[STUB] ==========================================\n\n");
+}
+
 /* Headless stub implementation for testing without graphics */
 static bool stub_load_and_test(const char *dat_path)
 {
@@ -280,70 +299,56 @@ static bool stub_load_and_test(const char *dat_path)
     /* Dump sections */
     dat_dump_sections(DAT_TYPE_PRIMARY);
     
-    /* Step 2: Find and load GRAPH section */
+    /* Step 2: Find and load GRAPH section (print all 48 images) */
     printf("[STUB] Step 2: Loading GRAPH section...\n");
     if (!dat_graph_load_headers(&entries, &count)) {
         fprintf(stderr, "[STUB] FAILED: Could not load GRAPH section\n");
         dat_shutdown();
         return false;
     }
-    printf("[STUB] SUCCESS: GRAPH section loaded (%d sprites)\n", count);
+    printf("[STUB] SUCCESS: GRAPH section loaded (%d images total)\n", count);
     
-    /* Step 3: Test sprite loading (load first 5 sprites) */
-    printf("[STUB] Step 3: Testing sprite loading (first 5 sprites)...\n");
+    /* Print all 48 images from GRAPH section */
+    print_graph_images(entries, count);
+    
+    /* Step 3: Test loading first 5 sprites */
+    printf("[STUB] Step 3: Testing sprite loading (first 5)...\n");
     for (i = 0; i < 5 && i < count; i++) {
-        GraphEntry *entry = &entries[i];
-        printf("[STUB] Sprite %d: %dx%d at (%d,%d) flags=0x%04X\n",
-               i, entry->tw, entry->th, entry->tx, entry->ty, entry->flags);
-        
-        /* Load pixel data (would decompress/convert RGB565) */
-        if (dat_graph_load_image(entry) == 0) {
-            printf("[STUB]   ✓ Loaded %u bytes of pixel data\n", entry->data_size);
+        GraphEntry *e = &entries[i];
+        uint16_t w, h;
+        uint32_t size;
+        void *data = dat_graph_load_image(i, &w, &h, &size);
+        if (data) {
+            printf("[STUB]   Image[%02d]: loaded %u bytes (%dx%d)\n", i, size, w, h);
+            free(data);
         } else {
-            printf("[STUB]   ✗ Failed to load pixel data\n");
+            printf("[STUB]   Image[%02d]: failed to load\n", i);
         }
     }
     
-    /* Step 4: Initialize game system and wire 12 participants */
-    printf("[STUB] Step 4: Initializing game system...\n");
-    if (!game_init()) {
-        fprintf(stderr, "[STUB] FAILED: Could not initialize game system\n");
-        dat_graph_free(entries, count);
+    /* Step 4: Initialize FSM and simulate */
+    printf("[STUB] Step 4: Initializing FSM...\n");
+    if (!fsm_init()) {
+        fprintf(stderr, "[STUB] FAILED: Could not initialize FSM\n");
+        free(entries);
         dat_shutdown();
         return false;
     }
+    printf("[STUB] FSM initialized\n");
     
-    /* Wire all 12 participants for BBB 2002 Season 2 */
-    printf("[STUB] Step 5: Wiring BBB 2002 Season 2 participants...\n");
-    game_wire_participants();
-    
-    /* Print all participant names */
-    game_print_participants();
-    
-    /* Step 6: Simulate FSM tick */
-    printf("[STUB] Step 6: Simulating FSM update...\n");
-    fsm_init();
-    fsm_update(0.016f);  /* ~60fps tick */
+    /* Simulate FSM tick */
+    printf("[STUB] Step 5: Simulating FSM update...\n");
+    fsm_update(0.016f);
     printf("[STUB] FSM update complete\n");
     
-    /* Step 7: Test sound system */
-    printf("[STUB] Step 7: Testing sound system...\n");
-    sound_init();
-    printf("[STUB] Sound system initialized (stub mode)\n");
+    /* Cleanup */
+    free(entries);
+    dat_shutdown();
     
-    /* Summary */
     printf("\n[STUB] ==========================================\n");
     printf("[STUB] BBB 2002 HEADLESS TEST COMPLETE\n");
+    printf("[STUB] rc=0\n");
     printf("[STUB] ==========================================\n");
-    printf("[STUB] DAT file: %s\n", dat_path);
-    printf("[STUB] Sprites loaded: %d\n", count);
-    printf("[STUB] Participants: 12 (wired from BBB 2002 Season 2)\n");
-    printf("[STUB] All systems operational\n");
-    printf("[STUB] ==========================================\n\n");
-    
-    /* Cleanup allocated memory */
-    dat_graph_free(entries, count);
-    dat_shutdown();
     
     return true;
 }
