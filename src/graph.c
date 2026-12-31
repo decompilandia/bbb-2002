@@ -16,6 +16,7 @@
 
 #include "graph.h"
 #include "dat.h"
+#include "font.h"
 
 /* GRAPH section header structure from analysis */
 typedef struct {
@@ -274,19 +275,15 @@ SDL_Texture *graph_load_sprite(uint32_t sprite_id, uint32_t width, uint32_t heig
         return g_graph.banks[sprite_id].texture;
     }
 
-    /* Create texture (actual decoding from DAT pending) */
-    SDL_Texture *texture = SDL_CreateTexture(g_graph.renderer,
-                                              SDL_PIXELFORMAT_RGB565,
-                                              SDL_TEXTUREACCESS_STATIC,
-                                              width, height);
-    if (texture) {
-        g_graph.banks[sprite_id].texture = texture;
-        g_graph.banks[sprite_id].id = sprite_id;
-        g_graph.banks[sprite_id].width = width;
-        g_graph.banks[sprite_id].height = height;
-    }
-
-    return texture;
+    /* Create placeholder texture for now */
+    g_graph.banks[sprite_id].texture = SDL_CreateTexture(g_graph.renderer,
+                                                          SDL_PIXELFORMAT_RGB565,
+                                                          SDL_TEXTUREACCESS_STATIC,
+                                                          width, height);
+    g_graph.banks[sprite_id].width = width;
+    g_graph.banks[sprite_id].height = height;
+    
+    return g_graph.banks[sprite_id].texture;
 }
 
 int graph_blit(SDL_Texture *src, int src_x, int src_y, int src_w, int src_h,
@@ -295,10 +292,10 @@ int graph_blit(SDL_Texture *src, int src_x, int src_y, int src_w, int src_h,
     if (!g_graph.renderer || !src) {
         return -1;
     }
-
-    SDL_Rect src_rect = { src_x, src_y, src_w, src_h };
-    SDL_Rect dst_rect = { dst_x, dst_y, dst_w, dst_h };
-
+    
+    SDL_Rect src_rect = {src_x, src_y, src_w, src_h};
+    SDL_Rect dst_rect = {dst_x, dst_y, dst_w, dst_h};
+    
     return SDL_RenderCopy(g_graph.renderer, src, &src_rect, &dst_rect);
 }
 
@@ -306,6 +303,100 @@ int graph_blit_fast(SDL_Texture *src, int src_x, int src_y,
                     int dst_x, int dst_y, int w, int h)
 {
     return graph_blit(src, src_x, src_y, w, h, dst_x, dst_y, w, h);
+}
+
+/* Draw text using font system */
+int graph_draw_text(const char *text, int x, int y, uint8_t r, uint8_t g, uint8_t b)
+{
+    if (!g_graph.renderer || !text) {
+        return -1;
+    }
+
+#ifdef BBB_SDL_STUB
+    /* In stub mode, just return success without rendering */
+    (void)y;
+    (void)r;
+    (void)g;
+    (void)b;
+    return 0;
+#else
+    /* Ensure font is loaded */
+    if (!font_get_context() || !font_get_context()->loaded) {
+        if (!font_load()) {
+            return -1;
+        }
+    }
+
+    /* Calculate text dimensions */
+    int len = strlen(text);
+    int text_width = len * FONT_GLYPH_WIDTH;
+    int text_height = FONT_GLYPH_HEIGHT;
+    
+    if (text_width <= 0 || text_height <= 0) {
+        return -1;
+    }
+
+    /* Create grayscale buffer for text */
+    uint8_t *buffer = calloc(text_width * text_height, 1);
+    if (!buffer) {
+        return -1;
+    }
+
+    /* Render text to grayscale buffer */
+    int width = font_render_text(text, buffer, text_width, text_height, 0, 0, 255);
+    if (width < 0) {
+        free(buffer);
+        return -1;
+    }
+
+    /* Create ARGB surface from grayscale buffer */
+    SDL_Surface *surface = SDL_CreateRGBSurface(0, text_width, text_height, 32,
+                                                  0x00FF0000, 0x0000FF00,
+                                                  0x000000FF, 0xFF000000);
+    if (!surface) {
+        free(buffer);
+        return -1;
+    }
+
+    if (SDL_MUSTLOCK(surface)) {
+        SDL_LockSurface(surface);
+    }
+
+    /* Convert grayscale to colored ARGB */
+    uint32_t *dst = (uint32_t *)surface->pixels;
+    for (int i = 0; i < text_width * text_height; i++) {
+        uint8_t alpha = buffer[i];
+        if (alpha > 0) {
+            /* Blend color with grayscale intensity */
+            dst[i] = (alpha << 24) | (r << 16) | (g << 8) | b;
+        } else {
+            dst[i] = 0x00000000;  /* Transparent */
+        }
+    }
+
+    if (SDL_MUSTLOCK(surface)) {
+        SDL_UnlockSurface(surface);
+    }
+
+    free(buffer);
+
+    /* Create texture and render */
+    SDL_Texture *texture = SDL_CreateTextureFromSurface(g_graph.renderer, surface);
+    SDL_FreeSurface(surface);
+
+    if (!texture) {
+        return -1;
+    }
+
+    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+    
+    SDL_Rect dst_rect = {x, y, text_width, text_height};
+    int result = SDL_RenderCopy(g_graph.renderer, texture, NULL, &dst_rect);
+    
+    SDL_DestroyTexture(texture);
+    
+    return result;
+#endif
 }
 
 void graph_render(void)

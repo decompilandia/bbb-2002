@@ -278,7 +278,7 @@ void menu_render(void)
     }
     
     /* Draw title (placeholder - would use graph.h functions) */
-    graph_draw_text(title, 320, 120, 1.0f);
+    graph_draw_text(title, 320, 120, 255,255,255);
     
     /* Draw menu items */
     for (int i = 0; i < g_menu.item_count; i++) {
@@ -289,9 +289,9 @@ void menu_render(void)
         float color = (i == g_menu.selection) ? 1.0f : 0.7f;
         
         if (item->enabled) {
-            graph_draw_text(text, item->x, item->y, color);
+            graph_draw_text(text, item->x, item->y, 255,255,255);
         } else {
-            graph_draw_text(text, item->x, item->y, 0.4f);
+            graph_draw_text(text, item->x, item->y, 128,128,128);
         }
     }
 }

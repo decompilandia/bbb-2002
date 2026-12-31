@@ -44,6 +44,9 @@ void graph_set_colorkey(SDL_Texture *texture, uint8_t r, uint8_t g, uint8_t b);
 SDL_Texture *graph_create_texture_colorkey(uint16_t *pixels, int width, int height,
                                             uint8_t key_r, uint8_t key_g, uint8_t key_b);
 
+/* Text rendering using font system */
+int graph_draw_text(const char *text, int x, int y, uint8_t r, uint8_t g, uint8_t b);
+
 /* Render frame */
 void graph_render(void);
 

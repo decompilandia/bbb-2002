@@ -15,19 +15,37 @@ typedef struct SDL_Surface SDL_Surface;
 typedef struct _SDL_AudioSpec SDL_AudioSpec;
 typedef struct Mix_Chunk Mix_Chunk;
 typedef struct Mix_Music Mix_Music;
+typedef struct SDL_RWops SDL_RWops;
 
 /* SDL constants */
 #define SDL_INIT_VIDEO 0x00000020
 #define SDL_INIT_AUDIO 0x00000010
 #define SDL_INIT_EVENTS 0x00004000
+#define SDL_INIT_TIMER 0x00000001
 
 #define SDL_WINDOW_SHOWN 0x00000004
 #define SDL_WINDOW_FULLSCREEN 0x00000001
+#define SDL_WINDOW_RESIZABLE 0x00000020
 
 #define SDL_RENDERER_ACCELERATED 0x00000002
 #define SDL_RENDERER_PRESENTVSYNC 0x00000004
 
 #define SDL_QUIT 0x100
+#define SDL_WINDOWEVENT 0x200
+
+#define SDL_WINDOWEVENT_SIZE_CHANGED 0
+
+#define SDL_PIXELFORMAT_RGBA32 372645892
+#define SDL_PIXELFORMAT_RGB888 37012
+
+#define SDL_TEXTUREACCESS_STATIC 0
+#define SDL_TEXTUREACCESS_STREAMING 1
+#define SDL_TEXTUREACCESS_TARGET 2
+
+#define SDL_BLENDMODE_BLEND 1
+#define SDL_BLENDMODE_NONE 0
+
+#define SDLK_ESCAPE 27
 
 typedef enum {
     SDL_SCANCODE_UNKNOWN = 0,
@@ -87,12 +105,33 @@ typedef struct SDL_MouseMotionEvent {
     int yrel;
 } SDL_MouseMotionEvent;
 
+typedef struct SDL_WindowEvent {
+    SDL_EventType type;
+    unsigned int timestamp;
+    unsigned int windowID;
+    int event;
+    int data1;
+    int data2;
+} SDL_WindowEvent;
+
 typedef union SDL_Event {
     SDL_EventType type;
     SDL_KeyboardEvent key;
     SDL_MouseButtonEvent button;
     SDL_MouseMotionEvent motion;
+    SDL_WindowEvent window;
 } SDL_Event;
+
+/* Surface structure for stub */
+struct SDL_Surface {
+    int w;
+    int h;
+    int pitch;
+    void *pixels;
+    unsigned int flags;
+    unsigned int format;
+    int refcount;
+};
 
 /* SDL function stubs */
 int SDL_Init(unsigned int flags) {
@@ -151,6 +190,85 @@ unsigned int SDL_GetTicks(void) {
     return ticks;
 }
 
+const char *SDL_GetError(void) {
+    return "SDL stub error";
+}
+
+/* Texture functions */
+SDL_Texture *SDL_CreateTexture(SDL_Renderer *renderer, unsigned int format, int access, int w, int h) {
+    (void)renderer; (void)format; (void)access; (void)w; (void)h;
+    printf("[SDL_STUB] SDL_CreateTexture() -> texture\n");
+    return (SDL_Texture*)3;
+}
+
+void SDL_DestroyTexture(SDL_Texture *texture) {
+    (void)texture;
+    printf("[SDL_STUB] SDL_DestroyTexture()\n");
+}
+
+int SDL_SetTextureBlendMode(SDL_Texture *texture, int blendMode) {
+    (void)texture; (void)blendMode;
+    return 0;
+}
+
+int SDL_SetTextureColorMod(SDL_Texture *texture, unsigned char r, unsigned char g, unsigned char b) {
+    (void)texture; (void)r; (void)g; (void)b;
+    return 0;
+}
+
+int SDL_RenderCopy(SDL_Renderer *renderer, SDL_Texture *texture, const void *srcrect, const void *dstrect) {
+    (void)renderer; (void)texture; (void)srcrect; (void)dstrect;
+    return 0;
+}
+
+SDL_Texture *SDL_CreateTextureFromSurface(SDL_Renderer *renderer, SDL_Surface *surface) {
+    (void)renderer; (void)surface;
+    printf("[SDL_STUB] SDL_CreateTextureFromSurface() -> texture\n");
+    return (SDL_Texture*)4;
+}
+
+/* Surface functions */
+SDL_Surface *SDL_CreateRGBSurface(unsigned int flags, int width, int height, int depth, unsigned int Rmask, unsigned int Gmask, unsigned int Bmask, unsigned int Amask) {
+    (void)flags; (void)depth; (void)Rmask; (void)Gmask; (void)Bmask; (void)Amask;
+    SDL_Surface *surface = (SDL_Surface*)malloc(sizeof(SDL_Surface));
+    if (surface) {
+        surface->w = width;
+        surface->h = height;
+        surface->pitch = width * 4;
+        surface->pixels = malloc(width * height * 4);
+        surface->refcount = 1;
+    }
+    printf("[SDL_STUB] SDL_CreateRGBSurface(%d, %d) -> surface\n", width, height);
+    return surface;
+}
+
+void SDL_FreeSurface(SDL_Surface *surface) {
+    if (surface) {
+        if (surface->pixels) free(surface->pixels);
+        free(surface);
+    }
+    printf("[SDL_STUB] SDL_FreeSurface()\n");
+}
+
+int SDL_LockSurface(SDL_Surface *surface) {
+    (void)surface;
+    return 0;
+}
+
+void SDL_UnlockSurface(SDL_Surface *surface) {
+    (void)surface;
+}
+
+int SDL_MUSTLOCK(SDL_Surface *surface) {
+    (void)surface;
+    return 0;
+}
+
+SDL_RWops *SDL_RWFromConstMem(const void *mem, int size) {
+    (void)mem; (void)size;
+    return (SDL_RWops*)5;
+}
+
 /* SDL_mixer stubs */
 int Mix_OpenAudio(int frequency, unsigned short format, int channels, int chunksize) {
     (void)frequency; (void)format; (void)channels; (void)chunksize;
@@ -193,6 +311,7 @@ int Mix_PlayMusic(Mix_Music *music, int loops) {
 void Mix_PauseMusic(void) {}
 void Mix_ResumeMusic(void) {}
 int Mix_HaltMusic(void) { return 0; }
+int Mix_HaltChannel(int channel) { (void)channel; return 0; }
 
 int Mix_Init(int flags) {
     (void)flags;
@@ -200,3 +319,35 @@ int Mix_Init(int flags) {
 }
 
 void Mix_Quit(void) {}
+
+const char *Mix_GetError(void) {
+    return "Mixer stub error";
+}
+
+int Mix_AllocateChannels(int numchans) {
+    (void)numchans;
+    return 8;
+}
+
+int Mix_Volume(int channel, int volume) {
+    (void)channel; (void)volume;
+    return 128;
+}
+
+int Mix_VolumeMusic(int volume) {
+    (void)volume;
+    return 128;
+}
+
+void Mix_Pause(int channel) {
+    (void)channel;
+}
+
+void Mix_Resume(int channel) {
+    (void)channel;
+}
+
+int Mix_Playing(int channel) {
+    (void)channel;
+    return 0;
+}
