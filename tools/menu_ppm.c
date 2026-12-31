@@ -1,7 +1,7 @@
 /*
  * Menu PPM Renderer - Render main menu to PPM using GRAPH images and font
  * 
- * Usage: gcc -o menu_ppm menu_ppm.c font.c ppm_render.c -lm && ./menu_ppm
+ * Usage: gcc -o menu_ppm menu_ppm.c && ./menu_ppm
  * Output: extracted/menu.ppm
  */
 
@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include <stdbool.h>
 
 #define SCREEN_WIDTH 640
 #define SCREEN_HEIGHT 480
@@ -35,7 +34,6 @@ static const int menu_ids[] = {20, 21, 22, 23, 24};
 #define MENU_COUNT 5
 
 /* Simple 8-bit font at 0x20-0x7F range (ASCII printable) */
-/* Font extracted from BBB.DAT FONT section - placeholder */
 static uint8_t simple_font[128][11] = {
     ['M'] = {0x82,0x44,0x28,0x10,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
     ['e'] = {0x00,0x00,0x7C,0x02,0x02,0x7C,0x00,0x00,0x00,0x00,0x00},
@@ -71,15 +69,11 @@ const char *get_string(int id) {
 /* Load PPM file into RGB buffer */
 uint8_t* load_ppm(const char *path, int *w, int *h) {
     FILE *f = fopen(path, "rb");
-    if (!f) {
-        fprintf(stderr, "Cannot open %s\n", path);
-        return NULL;
-    }
+    if (!f) return NULL;
     
     char magic[3];
     int maxval;
-    fscanf(f, "%2s", magic);
-    if (strcmp(magic, "P6") != 0) {
+    if (fscanf(f, "%2s", magic) != 1 || strcmp(magic, "P6") != 0) {
         fclose(f);
         return NULL;
     }
@@ -95,19 +89,22 @@ uint8_t* load_ppm(const char *path, int *w, int *h) {
         }
     }
     
-    fscanf(f, "%d %d %d", w, h, &maxval);
+    if (fscanf(f, "%d %d %d", w, h, &maxval) != 3) {
+        fclose(f);
+        return NULL;
+    }
     fgetc(f); /* Skip single whitespace */
     
-    uint8_t *buf = malloc((*w) * (*h) * 3);
+    uint8_t *buf = malloc((size_t)(*w) * (*h) * 3);
     if (!buf) {
         fclose(f);
         return NULL;
     }
     
-    size_t read = fread(buf, 3, (*w) * (*h), f);
+    size_t read = fread(buf, 3, (size_t)(*w) * (*h), f);
     fclose(f);
     
-    if ((int)read != (*w) * (*h)) {
+    if (read != (size_t)(*w) * (*h)) {
         free(buf);
         return NULL;
     }
@@ -120,7 +117,7 @@ int save_ppm(const char *path, uint8_t *buf, int w, int h) {
     FILE *f = fopen(path, "wb");
     if (!f) return 0;
     fprintf(f, "P6\n%d %d\n255\n", w, h);
-    fwrite(buf, 3, w * h, f);
+    fwrite(buf, 3, (size_t)w * h, f);
     fclose(f);
     return 1;
 }
@@ -135,8 +132,8 @@ void blit_ppm(uint8_t *dst, int dw, int dh, uint8_t *src, int sw, int sh, int x,
             int dx = x + sx;
             if (dx < 0 || dx >= dw) continue;
             
-            uint8_t *dp = dst + (dy * dw + dx) * 3;
-            uint8_t *sp = src + (sy * sw + sx) * 3;
+            uint8_t *dp = dst + (size_t)(dy * dw + dx) * 3;
+            uint8_t *sp = src + (size_t)(sy * sw + sx) * 3;
             
             /* Alpha blend if src is not black */
             if (sp[0] > 0 || sp[1] > 0 || sp[2] > 0) {
@@ -161,7 +158,7 @@ void draw_char(uint8_t *buf, int bw, int bh, char ch, int x, int y, uint8_t r, u
             if (px < 0 || px >= bw || py < 0 || py >= bh) continue;
             
             if (pattern & (0x80 >> col)) {
-                uint8_t *p = buf + (py * bw + px) * 3;
+                uint8_t *p = buf + (size_t)(py * bw + px) * 3;
                 p[0] = r; p[1] = g; p[2] = b;
             }
         }
@@ -179,19 +176,15 @@ void draw_text(uint8_t *buf, int bw, int bh, const char *text, int x, int y, uin
 }
 
 int main(void) {
-    uint8_t *screen = calloc(SCREEN_WIDTH * SCREEN_HEIGHT, 3);
+    uint8_t *screen = calloc((size_t)SCREEN_WIDTH * SCREEN_HEIGHT, 3);
     if (!screen) {
         fprintf(stderr, "Failed to allocate screen buffer\n");
         return 1;
     }
     
-    /* Load GRAPH48 - menu background */
+    /* Load GRAPH0 - menu background */
     int gw = 0, gh = 0;
-    uint8_t *bg = load_ppm("extracted/sprites/graph-48.ppm", &gw, &gh);
-    if (!bg) {
-        /* Try alternative paths */
-        bg = load_ppm("extracted/sprites/graph-0.ppm", &gw, &gh);
-    }
+    uint8_t *bg = load_ppm("extracted/sprites/graph-0.ppm", &gw, &gh);
     
     if (bg && gw > 0 && gh > 0) {
         fprintf(stderr, "Loaded background: %dx%d\n", gw, gh);
@@ -219,7 +212,7 @@ int main(void) {
                 int x1 = 160;
                 int x2 = 480;
                 for (int px = x1; px < x2; px++) {
-                    uint8_t *p = screen + (py * SCREEN_WIDTH + px) * 3;
+                    uint8_t *p = screen + (size_t)(py * SCREEN_WIDTH + px) * 3;
                     p[0] = 50; p[1] = 50; p[2] = 100;
                 }
             }

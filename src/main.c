@@ -432,6 +432,31 @@ static bool stub_load_and_test(const char *dat_path)
     
     /* Week and Paredao */
     print_week_paredao();
+    printf("\n[BBB] TEMPORADA COMPLETA (simulacao)\n");
+    {
+        GameState *gs = game_get_state();
+        int week = 1;
+        srand(2002);
+        while (game_get_alive_count() > 1 && week < 20) {
+            int alive[16], n = 0;
+            for (int i = 0; i < gs->participant_count; i++)
+                if (game_is_participant_active(i)) alive[n++] = i;
+            int leader = alive[rand() % n];
+            int nom[3], nn = 0;
+            while (nn < 3 && nn < n - 1) { int c = alive[rand() % n]; if (c != leader) { int dup=0; for(int k=0;k<nn;k++) if(nom[k]==c) dup=1; if(!dup) nom[nn++]=c; } }
+            game_start_voting(nom[0], nom[1], nn > 2 ? nom[2] : nom[1]);
+            for (int i = 0; i < n; i++) game_cast_vote(alive[i], nom[rand() % nn]);
+            int elim = game_resolve_elimination();
+            printf("[BBB] Semana %d: Lider=%s Paredao=%s/%s/%s Eliminado=%s\n", week,
+                gs->participants[leader].name, gs->participants[nom[0]].name,
+                gs->participants[nom[1]].name, gs->participants[nom[nn>2?2:1]].name,
+                elim >= 0 ? gs->participants[elim].name : "?");
+            if (elim >= 0) game_remove_participant(elim);
+            week++;
+        }
+        for (int i = 0; i < gs->participant_count; i++)
+            if (game_is_participant_active(i)) printf("[BBB] VENCEDOR: %s\n", gs->participants[i].name);
+    }
     
     /* Render frame.ppm using existing module */
     printf("[STUB] Rendering frame.ppm...\n");
