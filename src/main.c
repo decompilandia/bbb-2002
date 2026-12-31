@@ -441,16 +441,24 @@ static bool stub_load_and_test(const char *dat_path)
             int alive[16], n = 0;
             for (int i = 0; i < gs->participant_count; i++)
                 if (game_is_participant_active(i)) alive[n++] = i;
-            int leader = alive[rand() % n];
+            int leader = -1;
             int nom[3], nn = 0;
-            while (nn < 3 && nn < n - 1) { int c = alive[rand() % n]; if (c != leader) { int dup=0; for(int k=0;k<nn;k++) if(nom[k]==c) dup=1; if(!dup) nom[nn++]=c; } }
-            game_start_voting(nom[0], nom[1], nn > 2 ? nom[2] : nom[1]);
+            if (n == 2) { /* final: os dois no paredao, sem lider */
+                nom[0] = alive[0]; nom[1] = alive[1]; nn = 2;
+            } else {
+                leader = alive[rand() % n];
+                while (nn < 3 && nn < n - 1) { int c = alive[rand() % n]; if (c != leader) { int dup=0; for(int k=0;k<nn;k++) if(nom[k]==c) dup=1; if(!dup) nom[nn++]=c; } }
+            }
+            game_start_voting(nom[0], nom[1], nn > 2 ? nom[2] : -1);
             for (int i = 0; i < n; i++) game_cast_vote(alive[i], nom[rand() % nn]);
             int elim = game_resolve_elimination();
-            printf("[BBB] Semana %d: Lider=%s Paredao=%s/%s/%s Eliminado=%s\n", week,
+            if (leader >= 0) printf("[BBB] Semana %d: Lider=%s Paredao=%s/%s", week,
                 gs->participants[leader].name, gs->participants[nom[0]].name,
-                gs->participants[nom[1]].name, gs->participants[nom[nn>2?2:1]].name,
-                elim >= 0 ? gs->participants[elim].name : "?");
+                gs->participants[nom[1]].name);
+            else printf("[BBB] Semana %d: Final Paredao=%s/%s", week,
+                gs->participants[nom[0]].name, gs->participants[nom[1]].name);
+            if (nn > 2) printf("/%s", gs->participants[nom[2]].name);
+            printf(" Eliminado=%s\n", elim >= 0 ? gs->participants[elim].name : "?");
             if (elim >= 0) game_remove_participant(elim);
             week++;
         }

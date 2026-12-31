@@ -7,6 +7,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 /* Global game state instance (singleton) */
 static GameState g_game = {0};
