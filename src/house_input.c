@@ -9,7 +9,6 @@
 #include "artwork.h"
 #include "font.h"
 #include "window.h"
-#include "eventlog.h"
 #include <string.h>
 
 static Participant *g_selected = NULL;
@@ -121,10 +120,8 @@ void house_input_click(int x, int y) {
         }
     }
     int wx,wy;
-    if(house_view_unproject(x,y,&wx,&wy)) {
+    if(house_view_unproject(x,y,&wx,&wy))
         autonomy_walk(simulation_player(),wx,wy);
-        eventlog_addf(game_get_day(),6,"%s: caminhar",game_get_participant(simulation_player())->name);
-    }
 }
 void house_input_update(float dt) { (void)dt; }
 Participant *house_input_selected(void) { return g_selected; }

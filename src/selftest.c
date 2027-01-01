@@ -802,6 +802,23 @@ int selftest_run(void) {
         }
         test_assert(object_ok,
                     "hud: painel de objetos cobre todas as acoes 399-416 da tabela");
+        simulation_init(2002);
+        simulation_choose(5); simulation_dismiss();
+        simulation_profile(3); simulation_dismiss();
+        GameState *g9 = game_get_state();
+        walk_reset();
+        g9->participants[1].x = 400; g9->participants[1].y = 220;
+        g9->participants[1].state = PARTICIPANT_STATE_ALIVE;
+        autonomy_object(1, 416, 400, 220); simulation_update(.2f);
+        int entrou = g9->participants[1].state == PARTICIPANT_STATE_SWIMMING;
+        walk_reset();
+        g9->participants[2].x = 346; g9->participants[2].y = 148;
+        g9->participants[2].state = PARTICIPANT_STATE_ALIVE;
+        autonomy_object(2, 402, 346, 148); simulation_update(.2f);
+        int varreu = g9->participants[2].state == PARTICIPANT_STATE_SWEEPING;
+        test_assert(entrou && varreu,
+                    "hud: Entrar (416) e Varrer Sala (402) executam no FSM");
+        simulation_shutdown();
     }
 
     /* 18. Cleanup */
