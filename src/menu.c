@@ -260,6 +260,8 @@ static void execute_item(MenuItem *item)
     case MENU_ACTION_CONTINUE:
         if (g_menu.state == MENU_STATE_PAUSE || Save_Load("bbb_save.sav") == 1)
             g_menu.active = false;
+        else
+            g_menu.last_action = MENU_ACTION_NONE; /* load falhou: nada a continuar */
         break;
     case MENU_ACTION_OPTIONS:
         menu_set_state(MENU_STATE_OPTIONS);
@@ -286,9 +288,11 @@ static void execute_item(MenuItem *item)
         g_menu.last_action = MENU_ACTION_NONE;
         break;
     case MENU_ACTION_MAIN:
+        g_menu.confirm_abandon = false;
         menu_set_state(MENU_STATE_MAIN);
         break;
     case MENU_ACTION_BACK:
+        g_menu.confirm_abandon = false;
         if (g_menu.state == MENU_STATE_OPTIONS) {
             config_save(menu_config(), "bbb.cfg");
         }

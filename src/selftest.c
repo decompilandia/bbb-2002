@@ -1512,6 +1512,35 @@ int selftest_run(void) {
         relations_reset();
     }
 
+    /* Frente 21: indicados invalidos nao ativam votacao e voto
+     * duplicado na mesma rodada e recusado. */
+    {
+        game_start_new();
+        game_start_voting(-1, 1, -1);
+        int bad1 = !game_is_voting_active();
+        game_start_voting(0, 0, -1);
+        int bad2 = !game_is_voting_active();
+        game_start_voting(0, 99, -1);
+        int bad3 = !game_is_voting_active();
+        game_start_voting(0, 1, 1);
+        int bad4 = !game_is_voting_active();
+        test_assert(bad1 && bad2 && bad3 && bad4,
+                    "frente21: indicados invalidos nao ativam votacao");
+        game_start_voting(0, 1, -1);
+        int v1 = game_cast_vote(2, 0);
+        int v2 = game_cast_vote(2, 1);
+        int v3 = game_cast_vote(3, 0);
+        int votes[3] = {0, 0, 0};
+        int n = game_get_voting_results(votes);
+        test_assert(game_is_voting_active() && v1 == 0 && v2 == -6 &&
+                    v3 == 0 && n == 2 && votes[0] == 2 && votes[1] == 0,
+                    "frente21: voto duplicado recusado na rodada");
+        int elim = game_resolve_elimination();
+        test_assert(elim == 0 && !game_is_voting_active() &&
+                    game_get_alive_count() == 11,
+                    "frente21: eliminacao resolve o mais votado");
+    }
+
     /* 18. Cleanup */
     fsm_shutdown();
     game_shutdown();

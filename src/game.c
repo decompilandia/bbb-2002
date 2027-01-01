@@ -270,11 +270,29 @@ const char *game_get_phase_name(DayPhase phase)
  * nom1, nom2: Primary nominees (required)
  * nom3: Third nominee (-1 if only 2 nominees)
  */
+/* Quem ja votou nesta rodada (bit por participante); voto publico (-1)
+ * nao entra na mascara. Zerada a cada game_start_voting valido. */
+static uint32_t s_voted_mask;
+
+static bool nominee_valid(int id)
+{
+    return id >= 0 && id < g_game.participant_count &&
+           g_game.participants[id].state != PARTICIPANT_STATE_ELIMINATED;
+}
+
 void game_start_voting(int nom1, int nom2, int nom3)
 {
     /* Clear previous voting state */
     memset(&g_game.voting, 0, sizeof(g_game.voting));
-    
+    s_voted_mask = 0;
+
+    /* Indicados invalidos (fora da casa, eliminados ou repetidos) nao
+     * ativam a votacao: resolve/results indexam participants[id]. */
+    if (!nominee_valid(nom1) || !nominee_valid(nom2) || nom1 == nom2)
+        return;
+    if (nom3 >= 0 && (!nominee_valid(nom3) || nom3 == nom1 || nom3 == nom2))
+        return;
+
     /* Set nominees (Paredão participants) */
     g_game.voting.nominees[0] = nom1;
     g_game.voting.nominees[1] = nom2;
@@ -319,6 +337,10 @@ int game_cast_vote(int from_participant, int to_participant)
         if (g_game.participants[from_participant].state == PARTICIPANT_STATE_ELIMINATED) {
             return -3;  /* Eliminated participants cannot vote */
         }
+        /* Um voto por participante em cada rodada */
+        if (s_voted_mask & (1u << from_participant)) {
+            return -6;  /* Already voted this round */
+        }
     }
     
     /* Validate nominee is on the block */
@@ -344,6 +366,8 @@ int game_cast_vote(int from_participant, int to_participant)
     if (target->state != PARTICIPANT_STATE_ELIMINATED) {
         target->votes_received++;
         g_game.voting.votes_cast++;
+        if (from_participant >= 0)
+            s_voted_mask |= (1u << from_participant);
     }
     
     return 0;
@@ -366,6 +390,7 @@ int game_resolve_elimination(void)
     /* Find nominee with most votes */
     for (int i = 0; i < g_game.voting.nominee_count; i++) {
         int id = g_game.voting.nominees[i];
+        if (id < 0 || id >= g_game.participant_count) continue;
         Participant *p = &g_game.participants[id];
         
         if (p->votes_received > max_votes) {
@@ -405,7 +430,8 @@ int game_get_voting_results(int *nominee_votes)
     
     for (int i = 0; i < g_game.voting.nominee_count; i++) {
         int id = g_game.voting.nominees[i];
-        nominee_votes[i] = g_game.participants[id].votes_received;
+        nominee_votes[i] = (id >= 0 && id < g_game.participant_count)
+                               ? g_game.participants[id].votes_received : 0;
     }
     
     return g_game.voting.nominee_count;

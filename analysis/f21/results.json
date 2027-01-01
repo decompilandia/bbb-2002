@@ -1,0 +1,114 @@
+[
+ {
+  "provider": "nemotron",
+  "slug": "game-fim-temporada",
+  "seconds": 57.5,
+  "chars": 12664,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "daycycle-restore",
+  "seconds": 32.7,
+  "chars": 10829,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "walk-path-start-duplicado",
+  "seconds": 17.0,
+  "chars": 2552,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "prova-imunidade-lider",
+  "seconds": 30.7,
+  "chars": 11638,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "autonomia-low-need",
+  "seconds": 33.7,
+  "chars": 11458,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "paredao-votos-indicacao",
+  "seconds": 37.1,
+  "chars": 9777,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "menu-confirm-abandon",
+  "seconds": 60.2,
+  "chars": 15750,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "needs-consequencia",
+  "seconds": 37.1,
+  "chars": 8309,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "house-input-gap-clique",
+  "seconds": 81.5,
+  "chars": 9789,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "confessionario-validacao",
+  "seconds": 53.2,
+  "chars": 3923,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "audio-eventos-check",
+  "seconds": 81.0,
+  "chars": 7653,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "voto-publico-empate",
+  "seconds": 91.3,
+  "chars": 7138,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "relacoes-alianca-check",
+  "seconds": 120.4,
+  "chars": 16408,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "save-roundtrip-check",
+  "seconds": 121.4,
+  "chars": 0,
+  "error": "The read operation timed out"
+ },
+ {
+  "provider": "beam",
+  "slug": "bigfone-anjo-check",
+  "seconds": 52.3,
+  "chars": 6480,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "hud-acoes-check",
+  "seconds": 104.5,
+  "chars": 12307,
+  "error": null
+ }
+]
