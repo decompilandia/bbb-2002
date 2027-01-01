@@ -32,6 +32,12 @@
 #include "hud.h"
 #include "credits.h"
 #include "audit.h"
+#include "pool.h"
+#include "relations_status.h"
+#include "credits_scroll.h"
+#include "participant_anim.h"
+#include "final_ranking.h"
+#include "status_lines.h"
 #include "house_input.h"
 #include "house_objects.h"
 #include "input.h"
@@ -1370,6 +1376,19 @@ int selftest_run(void) {
                      (simulation_prova_detail_id() >= 90 && simulation_prova_detail_id() <= 213)),
                     "frente15: variante da prova usa STRINGS 198-219 com detalhe valido");
         bug_selftest_run(test_assert);
+        /* Frente 16: modulos puros integrados das analises f15. */
+        test_assert(pool_selftest() == 0,
+                    "frente16: piscina/nadando STRING 469 com efeito em needs");
+        test_assert(relations_status_selftest() == 0,
+                    "frente16: apaixonado 455/456 e brigados 458 por afinidade");
+        test_assert(credits_scroll_selftest() == 0,
+                    "frente16: rolagem dos creditos 11 linhas com clamp");
+        test_assert(participant_anim_selftest() == 0,
+                    "frente16: animacao por acao reusando frames packed");
+        test_assert(final_ranking_selftest() == 0,
+                    "frente16: ranking da final 64 + 220/221/222/223");
+        test_assert(status_lines_selftest() == 0,
+                    "frente16: linhas de status 459-464 dos needs");
         credits_shutdown();
         dat_shutdown();
     }

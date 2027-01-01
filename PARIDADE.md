@@ -52,3 +52,16 @@ Divergência vira item de correção, não opinião.
 - Bugs jogando (2027-01-01): a grade de logos já existe em GRAPH 2/3; a composição solicitada de fundo único amplia um único logo de GRAPH 2 e extrai somente o painel de GRAPH 3 por diferença com GRAPH 2 (limites por linha, tolerância de 24/255 às diferenças de dither; inferência de composição). Viewport 416×165, 11 linhas, paginação por setas/PgUp/PgDn são decisões de layout do port (inferência), sem texto/arte novos. Substitui as 15 linhas/página da frente 14.
 - Bugs jogando (2027-01-01): bloqueios estáticos vêm dos 4.480 bytes finais de MAPS (bit 0x04 = passagem); não são elipses novas inferidas do desenho. As elipses já existentes continuam para os props adicionais de house_objects.c. BFS em células de 6×6 unidades, amostragem de segmento a cada unidade e subpassos de até 0,01 s são escolhas do port (inferência), não algoritmo/velocidade originais recuperados. Evidência, limites e capturas em `analysis/bugs-jogando/RELATORIO.md`.
 - Frente 15 (2027-01-01): gênero por participante inferido dos nomes do [TYPES] (0..5 masculinos, 6..11 femininos; sem campo no DAT), destravando STRINGS 454/456. Variantes da Prova do Líder (198-219) em rodízio por semana (inferência, sem tabela no decomp); dados menor/maior (214/215) alternam. Swarm 8 Nemotron + 8 Beam em analysis/f15/ (15/16 respostas úteis; tabela de gênero do swarm descartada por usar nomes do BBB real, não do roster).
+- Frente 16 (2027-01-01): integracao das analises f15 nao integradas. Swarm
+  8 Nemotron + 8 Beam em analysis/f16/ (16/16 respostas). Integrado e testado:
+  pool (STRING 469, ganhos/s inferencia), relations_status (455/456/458,
+  limiares 75/-50 inferencia), credits_scroll (11 linhas), participant_anim
+  (layout de frames por acao inferencia), final_ranking (64+220-223, empate
+  mantem ordem = inferencia), status_lines (459-464, mapeamento needs
+  inferencia), conserto window_check (Continuar = indice 3, STRING 332),
+  android/ (manifest+gradle+mk; SDL2 pre-compilado fora do repo, nao testado
+  em aparelho). Nao integrado: substituicoes inteiras de save/audio/voto
+  (APIs inventadas, sem bug concreto provado), reestruturacao No Limite
+  (quebraria o build), prova-envelope (auditoria citou modulo inexistente;
+  clique real esta em paredao_screen). Strings 300-312 ja estavam ligadas.
+  Selftest 187/187, --audit 0 falhas, make test rc0.
