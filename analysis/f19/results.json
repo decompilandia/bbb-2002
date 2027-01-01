@@ -1,0 +1,114 @@
+[
+ {
+  "provider": "nemotron",
+  "slug": "save-continuar-janela",
+  "seconds": 58.8,
+  "chars": 16145,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "hud-foto-jogador",
+  "seconds": 15.6,
+  "chars": 1633,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "walk-portas-colisao",
+  "seconds": 35.1,
+  "chars": 9493,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "prova-variantes",
+  "seconds": 51.0,
+  "chars": 14044,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "confessionario-textos",
+  "seconds": 26.7,
+  "chars": 7297,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "anim-acao",
+  "seconds": 56.5,
+  "chars": 11463,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "cozinha-mercado",
+  "seconds": 27.4,
+  "chars": 8488,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "audio-loops",
+  "seconds": 44.2,
+  "chars": 11753,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "strings-literais-restantes",
+  "seconds": 68.7,
+  "chars": 8440,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "ranking-final-check",
+  "seconds": 97.2,
+  "chars": 9471,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "relacoes-status-check",
+  "seconds": 103.9,
+  "chars": 11588,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "piscina-check",
+  "seconds": 45.1,
+  "chars": 4861,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "creditos-scroll-check",
+  "seconds": 85.2,
+  "chars": 6844,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "android-touch-check",
+  "seconds": 103.7,
+  "chars": 20160,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "portmaster-launcher-check",
+  "seconds": 106.1,
+  "chars": 11515,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "voto-publico-check",
+  "seconds": 115.5,
+  "chars": 7448,
+  "error": null
+ }
+]

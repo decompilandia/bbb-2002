@@ -150,6 +150,9 @@ static void setup_menu_items(void)
 {
     switch (g_menu.state) {
     case MENU_STATE_MAIN:
+        /* Continuar so com save valido (magic), reavaliado a cada volta
+         * ao menu principal: save criado/apagado na sessao reflete aqui. */
+        main_menu_items[1].enabled = Save_Validate("bbb_save.sav") == 1;
         g_menu.items = main_menu_items;
         g_menu.item_count = MAIN_MENU_COUNT;
         break;
@@ -180,9 +183,6 @@ bool menu_init(void)
     g_menu.state = MENU_STATE_MAIN;
     g_menu.active = true;
     credits_load();
-    FILE *saved = fopen("bbb_save.sav", "rb");
-    main_menu_items[1].enabled = saved != NULL;
-    if (saved) fclose(saved);
     setup_menu_items();
     return true;
 }

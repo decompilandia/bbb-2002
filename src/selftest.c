@@ -1464,6 +1464,32 @@ int selftest_run(void) {
         free(mk);
     }
 
+    /* Frente 19: Continuar do menu principal segue o magic do save
+     * (Save_Validate), reavaliado ao voltar ao menu; retrato do HUD
+     * so aceita os 12 rostos do atlas. Save real e preservado. */
+    {
+        rename("bbb_save.sav", "bbb_save.sav.f19bak");
+        FILE *bad = fopen("bbb_save.sav", "wb");
+        if (bad) { fputs("XXXXlixo", bad); fclose(bad); }
+        menu_init();
+        menu_handle_click(320, 202); /* Continuar com save invalido */
+        int blocked = menu_is_active() && menu_get_action() != MENU_ACTION_CONTINUE;
+        remove("bbb_save.sav");
+        int wrote = Save_Save("bbb_save.sav") == 1;
+        menu_set_state(MENU_STATE_MAIN); /* reavalia sem reiniciar */
+        menu_clear_action();
+        menu_handle_click(320, 202);
+        int continued = wrote && !menu_is_active() &&
+                        menu_get_action() == MENU_ACTION_CONTINUE;
+        remove("bbb_save.sav");
+        rename("bbb_save.sav.f19bak", "bbb_save.sav");
+        test_assert(blocked && continued,
+                    "frente19: Continuar so com save de magic valido");
+        test_assert(hud_portrait_index(0) == 0 && hud_portrait_index(11) == 11 &&
+                    hud_portrait_index(12) == -1 && hud_portrait_index(-1) == -1,
+                    "frente19: retrato do hud limitado aos 12 rostos");
+    }
+
     /* 18. Cleanup */
     fsm_shutdown();
     game_shutdown();
