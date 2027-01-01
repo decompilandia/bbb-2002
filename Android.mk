@@ -12,19 +12,7 @@ LOCAL_C_INCLUDES := $(LOCAL_PATH)/src \
                     $(LOCAL_PATH)/$(SDL2_PATH)/include \
                     $(LOCAL_PATH)/$(SDL2_MIXER_PATH)/include
 
-LOCAL_SRC_FILES := \
-    src/dat.c \
-    src/font.c \
-    src/fsm.c \
-    src/game.c \
-    src/graph.c \
-    src/interf.c \
-    src/input.c \
-    src/menu.c \
-    src/needs.c \
-    src/object.c \
-    src/save.c \
-    src/sound.c
+LOCAL_SRC_FILES := $(filter-out src/main.c,$(wildcard src/*.c))
 
 # SDL2 sources (when bundling)
 ifdef SDL2_PATH

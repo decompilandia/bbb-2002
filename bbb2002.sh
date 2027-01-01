@@ -37,17 +37,20 @@ for arg in "$@"; do
     esac
 done
 
-if [ ! -f "$DAT_FILE" ]; then
-    echo "[bbb2002] ERRO: $DAT_FILE nao encontrado" >&2
-    echo "[bbb2002] Coloque BBB.DAT, BBBSOUND.DAT e BBBMUSIC.DAT em $DATA_DIR" >&2
-    exit 1
-fi
-
-# Validate the original BBB.DAT bytes before any mode (including headless).
-if ! "$GAME_BIN" --verify-dat "$DAT_FILE" >/dev/null 2>&1; then
-    echo "[bbb2002] ERRO: $DAT_FILE nao confere com o original (SHA-256/tamanho)" >&2
-    exit 1
-fi
+# Frente 18: valida os 3 DATs originais (existencia + SHA-256/tamanho),
+# nao so o BBB.DAT.
+for dat_name in BBB.DAT BBBSOUND.DAT BBBMUSIC.DAT; do
+    dat_path="$DATA_DIR/$dat_name"
+    if [ ! -f "$dat_path" ]; then
+        echo "[bbb2002] ERRO: $dat_path nao encontrado" >&2
+        echo "[bbb2002] Coloque BBB.DAT, BBBSOUND.DAT e BBBMUSIC.DAT em $DATA_DIR" >&2
+        exit 1
+    fi
+    if ! "$GAME_BIN" --verify-dat "$dat_path" >/dev/null 2>&1; then
+        echo "[bbb2002] ERRO: $dat_path nao confere com o original (SHA-256/tamanho)" >&2
+        exit 1
+    fi
+done
 
 GPTOKEYB_PID=""
 if [ "$headless" -eq 0 ]; then

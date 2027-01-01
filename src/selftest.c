@@ -1420,6 +1420,50 @@ int selftest_run(void) {
         dat_shutdown();
     }
 
+    /* Frente 18: constantes 455-458, verify dos 3 DATs, Android.mk completo. */
+    {
+        test_assert(RELATIONS_STRING_APAIXONADO == 455 &&
+                    RELATIONS_STRING_APAIXONADA == 456 &&
+                    RELATIONS_STRING_RELACIONAMENTO == 457 &&
+                    RELATIONS_STRING_BRIGADOS == 458 &&
+                    relations_pair_string_id_for_affinity(75, false) ==
+                        RELATIONS_STRING_APAIXONADO &&
+                    relations_pair_string_id_for_affinity(-50, true) ==
+                        RELATIONS_STRING_BRIGADOS,
+                    "frente18: constantes de string 455-458 sem literais magicos");
+        const char *paths[2] = {"bbb2002.sh", "../bbb2002.sh"};
+        char *script = NULL;
+        for (int i = 0; i < 2 && !script; i++) {
+            FILE *f = fopen(paths[i], "rb");
+            if (!f) continue;
+            fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+            script = malloc((size_t)n + 1);
+            if (script && fread(script, 1, (size_t)n, f) == (size_t)n)
+                script[n] = '\0';
+            else { free(script); script = NULL; }
+            fclose(f);
+        }
+        test_assert(script && strstr(script, "BBBSOUND.DAT") &&
+                    strstr(script, "BBBMUSIC.DAT") &&
+                    strstr(script, "--verify-dat \"$dat_path\""),
+                    "frente18: launcher valida os 3 DATs originais");
+        free(script);
+        const char *mkpaths[2] = {"Android.mk", "../Android.mk"};
+        char *mk = NULL;
+        for (int i = 0; i < 2 && !mk; i++) {
+            FILE *f = fopen(mkpaths[i], "rb");
+            if (!f) continue;
+            fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+            mk = malloc((size_t)n + 1);
+            if (mk && fread(mk, 1, (size_t)n, f) == (size_t)n) mk[n] = '\0';
+            else { free(mk); mk = NULL; }
+            fclose(f);
+        }
+        test_assert(mk && strstr(mk, "$(wildcard src/*.c)"),
+                    "frente18: Android.mk raiz compila todas as fontes");
+        free(mk);
+    }
+
     /* 18. Cleanup */
     fsm_shutdown();
     game_shutdown();

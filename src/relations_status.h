@@ -14,6 +14,12 @@
 #define RELATIONS_BRIGADOS_THRESHOLD (-50)
 #endif
 
+/* IDs originais de STRINGS (frente 18: constantes, sem literais magicos) */
+#define RELATIONS_STRING_APAIXONADO 455
+#define RELATIONS_STRING_APAIXONADA 456
+#define RELATIONS_STRING_RELACIONAMENTO 457
+#define RELATIONS_STRING_BRIGADOS 458
+
 int relations_pair_string_id_for_affinity(int affinity, bool subject_female);
 
 int relations_pair_string_id3(int a, int b, bool subject_female);

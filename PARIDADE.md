@@ -75,3 +75,12 @@ Divergência vira item de correção, não opinião.
   relacoes do hud, final_ranking (220-223) na tela do vencedor,
   pool_swim_update na autonomia de nadar com area real da piscina
   (rooms.c) mantendo balanco. Selftest 190/190, --audit 0 falhas.
+- Frente 18 (2027-01-01): swarm 8 Nemotron + 8 Beam em analysis/f18/
+  (15/16; no-limite Beam curto 4x, sem arquivo). Claims conferidas contra
+  o codigo: audio_event_sound ja existia com evidencia de decomp
+  (descartado); status_lines.c ja existia. Integrado: --verify-dat
+  despacha pelos 3 DATs (BBB/BBBSOUND/BBBMUSIC) e o launcher bbb2002.sh
+  valida os tres (antes so BBB.DAT); Android.mk raiz com wildcard
+  src/*.c (faltavam 48 fontes; android/jni ja era wildcard); constantes
+  RELATIONS_STRING_* 455-458 sem literais magicos em relations_status/hud.
+  Selftest 193/193, verify dos 3 DATs rc0.

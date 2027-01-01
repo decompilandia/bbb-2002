@@ -222,10 +222,23 @@ int main(int argc, char *argv[])
         } else if (!strcmp(argv[i], "--verify-dat")) {
             const char *check = (i + 1 < argc && argv[i+1][0] != '-')
                               ? argv[++i] : dat_path;
-            int status = portmaster_verify_dat(check);
+            /* Frente 18: --verify-dat valida qualquer um dos 3 DATs
+             * originais, despachando pelo nome do arquivo. */
+            const char *base = strrchr(check, '/');
+            base = base ? base + 1 : check;
+            int status; const char *sha;
+            if (!strcmp(base, "BBBSOUND.DAT")) {
+                status = portmaster_verify_sound(check);
+                sha = PORTMASTER_SOUND_DAT_SHA256;
+            } else if (!strcmp(base, "BBBMUSIC.DAT")) {
+                status = portmaster_verify_music(check);
+                sha = PORTMASTER_MUSIC_DAT_SHA256;
+            } else {
+                status = portmaster_verify_dat(check);
+                sha = PORTMASTER_BBB_DAT_SHA256;
+            }
             if (status == PORTMASTER_OK)
-                printf("[BBB] DAT original: %s (SHA-256 %s)\n", check,
-                       PORTMASTER_BBB_DAT_SHA256);
+                printf("[BBB] DAT original: %s (SHA-256 %s)\n", check, sha);
             else
                 fprintf(stderr, "[BBB] DAT invalido: %s (%s)\n", check,
                         portmaster_verify_strerror(status));

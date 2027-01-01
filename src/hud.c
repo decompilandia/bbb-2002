@@ -186,13 +186,13 @@ void hud_render(int selected) {
         for (int i = 0; i < gs->participant_count; i++) {
             if (i == player || !game_is_participant_active(i)) continue;
             char rel[64];
-            snprintf(rel, sizeof rel, menu_get_string(457), "",
+            snprintf(rel, sizeof rel, menu_get_string(RELATIONS_STRING_RELACIONAMENTO), "",
                      relations_get_affinity(player, i));
             /* Frente 17: apaixonado/a (455/456) e brigados (458) pelo
              * modulo relations_status, genero do roster (frente 15). */
             int st = relations_pair_string_id(player, i,
                                               roster_is_female(i) != 0);
-            if (st == 455 || st == 456 || st == 458)
+            if (st == RELATIONS_STRING_APAIXONADO || st == RELATIONS_STRING_APAIXONADA || st == RELATIONS_STRING_BRIGADOS)
                 snprintf(text, sizeof text, "%s  %s  %s",
                          gs->participants[i].name, rel, menu_get_string(st));
             else

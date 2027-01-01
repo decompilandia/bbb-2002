@@ -8,12 +8,12 @@ static bool relations_status_index_valid(int index) {
 
 int relations_pair_string_id_for_affinity(int affinity, bool subject_female) {
     if (affinity >= RELATIONS_APAIXONADO_THRESHOLD) {
-        return subject_female ? 456 : 455; /* Apaixonada / Apaixonado */
+        return subject_female ? RELATIONS_STRING_APAIXONADA : RELATIONS_STRING_APAIXONADO; /* Apaixonada / Apaixonado */
     }
     if (affinity <= RELATIONS_BRIGADOS_THRESHOLD) {
-        return 458; /* Voces estao brigados */
+        return RELATIONS_STRING_BRIGADOS; /* Voces estao brigados */
     }
-    return 457; /* Relacionamento: %d */
+    return RELATIONS_STRING_RELACIONAMENTO; /* Relacionamento: %d */
 }
 
 int relations_pair_string_id3(int a, int b, bool subject_female) {
