@@ -18,7 +18,7 @@ else
   LDFLAGS = -lm -ldl
 endif
 
-all: $(TARGET)
+all: clean $(TARGET)
 $(TARGET): $(SOURCES)
 	$(CC) $(CFLAGS) $(SOURCES) -o $@ $(LDFLAGS)
 play: $(TARGET)
