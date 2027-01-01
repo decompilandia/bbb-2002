@@ -112,7 +112,7 @@ void hud_render(int selected) {
      * 311/312 pause state.  Latest event replaces the old invented hint. */
     window_draw_rect(0, 0, 640, 37, 0x0846);
     window_draw_rect(0, 36, 640, 2, 0x6c9b);
-    snprintf(text, sizeof text, "%s %02d", menu_get_string(300), gs->current_day);
+    snprintf(text, sizeof text, "%s %d", menu_get_string(300), gs->current_day);
     font_draw_text(text, 12, 8, 0xff6a, 2);
     snprintf(text, sizeof text, "%s  %02d:%02d", hud_day_name(weekday), hour, minute);
     font_draw_text(text, 112, 8, 0xffff, 1);
@@ -126,7 +126,8 @@ void hud_render(int selected) {
                        game_is_participant_active(leader)
                        ? gs->participants[leader].name : "";
     font_draw_text(name, 441, 20, 0xff6a, 1);
-    font_draw_text(hud_status_label(gs->paused), 320, 8, 0xff6a, 1);
+    if (gs->paused)
+        font_draw_text(hud_status_label(true), 320, 8, 0xff6a, 1);
 
     /* Bottom HUD: original GRAPH 27 background with dynamic columns. */
     artwork_region(27, 0, 0, 640, 128, 0, HUD_Y, 640, 112);
@@ -151,11 +152,12 @@ void hud_render(int selected) {
         int portrait = hud_portrait_index(player);
         if (portrait >= 0)
             artwork_portrait(portrait, 126, HUD_SY(5), 56, 56);
-        fit_text(fit, sizeof fit, p->name, 72);
+        snprintf(text, sizeof text, "%d%%", simulation_popularity(player));
+        int pop_x = 188 - font_measure_text(text);
+        fit_text(fit, sizeof fit, p->name, pop_x - 122 - 4);
         font_draw_text(fit, 122, HUD_SY(90), 0xff6a, 1);
-        snprintf(text, sizeof text, "%s %d%%", menu_get_string(308),
-                 simulation_popularity(player));
-        fit_text(fit, sizeof fit, text, 72);
+        font_draw_text(text, pop_x, HUD_SY(90), 0x5e9a, 1);
+        fit_text(fit, sizeof fit, menu_get_string(308), 72);
         font_draw_text(fit, 122, HUD_SY(103), 0x5e9a, 1);
 
         if (live_needs) {
