@@ -53,6 +53,9 @@ void publicvote_clear(void)
 
 bool publicvote_run(uint32_t seed, const int *nominees, int count, const float *weights)
 {
+    if (!g_initialized) {
+        return false;
+    }
     if (nominees == NULL) {
         return false;
     }
@@ -186,7 +189,6 @@ bool publicvote_run(uint32_t seed, const int *nominees, int count, const float *
     g_count = count;
     g_has_run = true;
 
-    (void)g_initialized;
     (void)memset;
 
     return true;
@@ -199,7 +201,7 @@ int publicvote_count(void)
 
 int publicvote_percent(int participant_id)
 {
-    if (!g_has_run) {
+    if (!g_initialized || !g_has_run) {
         return -1;
     }
     for (int i = 0; i < g_count; i++) {
@@ -212,7 +214,7 @@ int publicvote_percent(int participant_id)
 
 int publicvote_eliminated(void)
 {
-    if (!g_has_run || g_count <= 0) {
+    if (!g_initialized || !g_has_run || g_count <= 0) {
         return -1;
     }
 

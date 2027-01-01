@@ -7,6 +7,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 static DialogueBubble g_bubbles[DIALOGUE_MAX_BUBBLES];
 static int g_count;
@@ -46,10 +47,14 @@ static int group_for(int speaker)
 static bool append_bubble(int speaker, int target, int action, int string_id,
                           float seconds)
 {
+    if (speaker < 0 || speaker >= GAME_MAX_PARTICIPANTS)
+        return false;
+    if (target < -1 || target >= GAME_MAX_PARTICIPANTS)
+        return false;
     const char *text = talk_string(string_id);
     if (!text || !*text)
         return false;
-    if (seconds <= 0.0f)
+    if (!isfinite(seconds) || seconds <= 0.0f)
         seconds = DIALOGUE_DEFAULT_SECONDS;
     if (g_count >= DIALOGUE_MAX_BUBBLES) {
         /* Drop the oldest bubble, keeping chronological order. */
@@ -96,7 +101,7 @@ bool dialogue_interact(int speaker, int target, int action, bool accepted)
 
 void dialogue_update(float dt)
 {
-    if (dt <= 0.0f || !g_count)
+    if (!isfinite(dt) || dt <= 0.0f || !g_count)
         return;
     int keep = 0;
     for (int i = 0; i < g_count; i++) {

@@ -53,6 +53,9 @@ bool ranking_record_elimination(int participant_id, int day) {
     if (participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS) {
         return false;
     }
+    if (day < 0) {
+        return false;
+    }
     if (winner_id == participant_id) {
         return false;
     }

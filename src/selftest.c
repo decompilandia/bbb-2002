@@ -1761,6 +1761,36 @@ int selftest_run(void) {
                       !simulation_profile(3) && !simulation_eat_table(0) &&
                       !simulation_steal_table(0),
                       "frente31: simulation apos shutdown recusa acoes"); }
+        { Needs nd32; needs_init(&nd32); float h32 = nd32.hunger;
+          needs_apply_eat(&nd32, INFINITY); needs_update(&nd32, INFINITY);
+          needs_update(&nd32, NAN);
+          test_assert(nd32.hunger == h32,
+                      "frente32: needs recusa amount/dt nao finitos"); }
+        { ranking_init(); ranking_clear();
+          test_assert(!ranking_record_elimination(0, -1) &&
+                      ranking_record_elimination(0, 0),
+                      "frente32: ranking recusa dia negativo");
+          ranking_clear(); }
+        { publicvote_shutdown();
+          const int nom32[2] = {0, 1};
+          test_assert(!publicvote_run(7, nom32, 2, NULL) &&
+                      publicvote_percent(0) == -1 &&
+                      publicvote_eliminated() == -1,
+                      "frente32: publicvote sem init recusa votacao"); }
+        { int dinit32 = dialogue_init();
+          int c32 = dialogue_count();
+          int say32 = dinit32 ? dialogue_say(0, 380, NAN) : 0;
+          test_assert(!dialogue_say(-1, 380, 1.0f) &&
+                      !dialogue_say(GAME_MAX_PARTICIPANTS, 380, 1.0f) &&
+                      dialogue_count() == c32 + (say32 ? 1 : 0),
+                      "frente32: dialogue recusa speaker fora dos slots e seconds NaN vira padrao");
+          dialogue_update(NAN); dialogue_update(INFINITY);
+          test_assert(dialogue_count() == c32 + (say32 ? 1 : 0),
+                      "frente32: dialogue ignora dt nao finito");
+          dialogue_shutdown(); }
+        test_assert(profile_game_for(5, -1) == profile_game_for(5, 0) &&
+                    profile_secret_for(5, -1) == profile_secret_for(5, 0),
+                    "frente32: profile player negativo nao sai dos slots");
     }
 
     /* 18. Cleanup */

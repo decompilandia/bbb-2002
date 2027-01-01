@@ -5,11 +5,12 @@
 #include "needs.h"
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 static const char *NEED_NAMES[] = {"Hunger", "Sleep", "Hygiene", "Fun"};
 
-static float needs_clamp(float v) { return v < 0 ? 0 : (v > 100 ? 100 : v); }
-static bool needs_valid_amount(float a) { return a == a && a > 0; }
+static float needs_clamp(float v) { return !isfinite(v) ? (v > 0 ? 100 : 0) : (v < 0 ? 0 : (v > 100 ? 100 : v)); }
+static bool needs_valid_amount(float a) { return isfinite(a) && a > 0; }
 
 void needs_init(Needs *n)
 {
@@ -24,7 +25,7 @@ void needs_init(Needs *n)
 
 void needs_update(Needs *n, float dt)
 {
-    if (!n || !(dt > 0)) return; /* dt negativo/NaN nao reverte necessidades */
+    if (!n || !isfinite(dt) || dt <= 0) return; /* dt negativo/NaN nao reverte necessidades */
     /* Apply decay rates scaled by delta time */
     n->hunger -= HUNGER_DECAY * dt;
     n->sleep -= SLEEP_DECAY * dt;

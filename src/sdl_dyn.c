@@ -144,6 +144,7 @@ uint16_t sdl_dyn_rgb_to_rgb565(uint8_t r, uint8_t g, uint8_t b)
 /* Color conversion: RGB565 to RGB888 */
 void sdl_dyn_rgb565_to_rgb(uint16_t pixel, uint8_t *r, uint8_t *g, uint8_t *b)
 {
+    if (!r || !g || !b) return;
     *r = (pixel >> 11) & 0x1F;
     *g = (pixel >> 5) & 0x3F;
     *b = pixel & 0x1F;
@@ -309,6 +310,7 @@ bool sdl_dyn_process_events(void)
 
 uint16_t *sdl_dyn_get_framebuffer(void)
 {
+    if (!g_dyn.initialized) return NULL;
     return g_dyn.framebuffer;
 }
 

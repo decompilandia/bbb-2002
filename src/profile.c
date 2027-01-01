@@ -39,9 +39,11 @@ static const ProfileGame games[PROFILE_GAME_COUNT] = {
 };
 
 int profile_game_for(unsigned seed, int player) {
+    if (player < 0) player = 0;
     return (int)((seed + (unsigned)player) % PROFILE_GAME_COUNT);
 }
 int profile_secret_for(unsigned seed, int player) {
+    if (player < 0) player = 0;
     return (int)(((seed >> 3) + (unsigned)player * 5u) % 12u);
 }
 int profile_prompt_id(int game) {
@@ -80,11 +82,14 @@ static void draw_tile(int image, int tile, int cols, int x, int y) {
 }
 
 static void center(const char *text, int y, uint16_t color, int scale) {
+    if (!text || scale <= 0) return;
     font_draw_text(text, 320 - font_measure_text(text) * scale / 2, y, color, scale);
 }
 
 void profile_render(int game, int stage, int chosen, int secret) {
     if (game < 0 || game >= PROFILE_GAME_COUNT) game = 0;
+    if (chosen < 0 || chosen >= 12) chosen = 0;
+    if (secret < 0 || secret >= 12) secret = 0;
     center(stage ? menu_get_string(90 + chosen) : menu_get_string(games[game].prompt),
            78, 0xffff, 1);
     for (int i = 0; i < 12; i++) {
