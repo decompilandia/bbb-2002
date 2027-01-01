@@ -29,6 +29,7 @@
 #include "sound.h"
 #include "fsm.h"
 #include "menu.h"
+#include "font.h"
 #include "game.h"
 #include "needs.h"
 #include "ppm_render.h"
@@ -377,7 +378,7 @@ int main(int argc, char *argv[])
             modules_init();
             game_start_new();
             seed_relations();
-            window_init();
+            window_init(); house_render_init(); font_init(); font_load();
             house_render_frame();
             hud_render(-1);
             eventlog_render_last(8, 400, 5, 0xFFFF);
@@ -528,6 +529,8 @@ static bool init_systems(const char *dat_path)
     modules_init();
     seed_relations();
     window_init();
+    house_render_init();
+    font_init(); font_load();
     g_window_mode = true;
 
     printf("[INIT] All systems ready, entering main loop\n");
@@ -564,7 +567,7 @@ static void main_loop(void)
 
         float gdt = dt * (float)g_config.game_speed;
         GameState *gs = game_get_state();
-        if (!gs || !gs->paused) {
+        if ((!gs || !gs->paused) && !menu_is_active()) {
             fsm_update(gdt);
             menu_update(gdt);
             daycycle_update(gdt);   /* relogio unico: dia de 240s x velocidade */
@@ -616,6 +619,13 @@ static void handle_event(const SDL_Event *event)
         break;
 
     case SDL_KEYDOWN:
+        if (menu_is_active()) {
+            menu_handle_key(event->key.keysym.sym);
+            if (menu_get_action() == MENU_ACTION_QUIT &&
+                menu_get_state() == MENU_STATE_MAIN) g_running = false;
+            menu_clear_action();
+            break;
+        }
         switch (event->key.keysym.sym) {
         case SDLK_ESCAPE:
             g_running = false;

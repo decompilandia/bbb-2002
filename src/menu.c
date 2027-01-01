@@ -9,6 +9,8 @@
 #include <stdbool.h>
 #include "menu.h"
 #include "graph.h"
+#include "window.h"
+#include "font.h"
 
 /* External string table from extracted/strings.txt */
 /* String IDs: 0=Menu Principal, 1=Créditos, 2=Menu de Escolha, etc. */
@@ -256,42 +258,28 @@ void menu_update(float dt)
 
 void menu_render(void)
 {
-    if (!g_menu.initialized || !g_menu.items) return;
-    
-    /* Render title */
-    const char *title = "";
-    switch (g_menu.state) {
-    case MENU_STATE_MAIN:
-        title = menu_get_string(0); /* Menu Principal */
-        break;
-    case MENU_STATE_PAUSE:
-        title = menu_get_string(311); /* Jogo Pausado */
-        break;
-    case MENU_STATE_OPTIONS:
-        title = menu_get_string(337); /* Opções */
-        break;
-    case MENU_STATE_CONFIRM_QUIT:
-        title = menu_get_string(334); /* Deseja realmente sair? */
-        break;
-    default:
-        break;
+    if (!g_menu.initialized || !g_menu.active) return;
+    window_clear(window_rgb_to_rgb565(0x10,0x10,0x40));
+    /* titulo + itens no framebuffer com fonte do jogo */
+    const char *title = "Big Brother Brasil 2002";
+    uint8_t buf[9*64*11];
+    struct { const char *t; int x,y; uint16_t c; } lines[16]; int n=0;
+    lines[n++]=(typeof(lines[0])){title,220,80,0xFFE0};
+    for(int i=0;i<g_menu.item_count && n<15;i++){
+        lines[n++]=(typeof(lines[0])){menu_get_string(g_menu.items[i].string_id),
+            g_menu.items[i].x-60, g_menu.items[i].y,
+            i==g_menu.selection?0xFFE0:0xFFFF};
+        if(i==g_menu.selection) lines[n++]=(typeof(lines[0])){">",g_menu.items[i].x-80,g_menu.items[i].y,0xFFE0};
     }
-    
-    /* Draw title (placeholder - would use graph.h functions) */
-    graph_draw_text(title, 320, 120, 255,255,255);
-    
-    /* Draw menu items */
-    for (int i = 0; i < g_menu.item_count; i++) {
-        MenuItem *item = &g_menu.items[i];
-        const char *text = menu_get_string(item->string_id);
-        
-        /* Highlight selected item */
-        
-        if (item->enabled) {
-            graph_draw_text(text, item->x, item->y, 255,255,255);
-        } else {
-            graph_draw_text(text, item->x, item->y, 128,128,128);
-        }
+    uint16_t *fb=window_get_framebuffer(); if(!fb) return;
+    for(int li=0;li<n;li++){
+        memset(buf,0,sizeof buf);
+        font_render_text(lines[li].t,buf,9*64,11,0,0,255);
+        for(int gy=0;gy<11;gy++)for(int gx=0;gx<9*64;gx++)
+            if(buf[gy*9*64+gx]){
+                int px=lines[li].x+gx, py=lines[li].y+gy;
+                if(px>=0&&px<640&&py>=0&&py<480) fb[py*640+px]=lines[li].c;
+            }
     }
 }
 
