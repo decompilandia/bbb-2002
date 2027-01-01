@@ -42,7 +42,6 @@ static bool write_ppm(const char *path, uint8_t *pixels, int w, int h);
 static void draw_rect(uint8_t *pixels, int img_w, int img_h,
                      int x, int y, int w, int h, const uint8_t color[3]);
 static void draw_grid(uint8_t *pixels, int img_w, int img_h);
-static void get_participant_pos(int slot, int tick, int *x, int *y);
 
 /*
  * Run season simulation header

@@ -33,7 +33,7 @@ static struct {
 /* Forward declarations */
 static bool load_house_sprite(void);
 static void free_house_sprite(void);
-static void screen_to_iso(int sx, int sy, int *ix, int *iy);
+void screen_to_iso(int sx, int sy, int *ix, int *iy); /* clique->tile (uso futuro) */
 static void iso_to_screen(int ix, int iy, int *sx, int *sy);
 static void draw_tile(uint8_t *pixels, int img_w, int img_h,
                       int tile_x, int tile_y, IsoTileType type);

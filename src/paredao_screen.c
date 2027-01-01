@@ -79,7 +79,7 @@ static void draw_text_centered(const char *text, int cx, int y, uint16_t col) {
     free(tmp);
 }
 
-static void draw_text(const char *text, int x, int y, uint16_t col) {
+static void __attribute__((unused)) draw_text(const char *text, int x, int y, uint16_t col) {
     uint8_t *tmp = calloc(1, g_w * g_h);
     if (!tmp) return;
     font_render_text(text, tmp, g_w, g_h, x, y, col >> 8);

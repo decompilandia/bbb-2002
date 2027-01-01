@@ -122,10 +122,8 @@ void hud_render(int selected)
     if (!gs)
         return;
     
-    uint16_t *fb = window_get_framebuffer();
     int fw = window_get_width();
-    int fh = window_get_height();
-    
+
     draw_filled_rect(0, 0, fw, HUD_TOP_HEIGHT, HUD_BG_COLOR);
     draw_filled_rect(0, HUD_TOP_HEIGHT, fw, 1, HUD_BAR_BORDER);
     

@@ -286,7 +286,6 @@ void menu_render(void)
         const char *text = menu_get_string(item->string_id);
         
         /* Highlight selected item */
-        float color = (i == g_menu.selection) ? 1.0f : 0.7f;
         
         if (item->enabled) {
             graph_draw_text(text, item->x, item->y, 255,255,255);

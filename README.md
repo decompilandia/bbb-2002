@@ -2,11 +2,17 @@
 
 Reverse engineering of Big Brother Brasil 2002 game executable.
 
-**Version**: rc0 r18 (5870 lines)
+**Version**: rodada 33 (9045 linhas em src/*.c, 33 arquivos C)
 
 ## Status
 
-**~15% Complete** - rc0 milestone reached.
+**Jogavel**: temporada completa headless (11 semanas, 12 participantes, vencedor),
+janela SDL com casa/mouse/ordens/HUD/paredao/audio/save, eliminacao real no loop
+(prova dia 2, indicacao dia 4, paredao dia 7, eliminacao noite dia 8).
+Selftest 26/26. Build: `gcc -DBBB_SDL_STUB src/*.c -o /tmp/bbb -lm -ldl` (rc0,
+zero warnings -Wall -Wextra). Modos: `--play [ticks]`, `--season`, `--selftest`,
+`--ajuda`, `--creditos`. Teclas na janela: espaco pausa, +/- velocidade,
+F5/F9 save/load, P screenshot, ESC sai.
 
 ### Module Status
 | Module | Lines | Status | Notes |

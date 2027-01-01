@@ -58,6 +58,7 @@ static bool g_running = true;
 /* ---- Rodada 32: modulos da r31 ligados ao loop jogavel ---- */
 static Config g_config;
 static int g_leader = -1;              /* lider da semana (prova) */
+static bool g_leader_from_prova = false; /* lider veio da prova do daycycle */
 static int g_week = 1;
 static long g_tick = 0;
 static bool g_window_mode = false;      /* true so no loop SDL real */
@@ -73,6 +74,8 @@ static void log_event(const char *fmt, ...)
     printf("[BBB] %s\n", buf);
 }
 
+static int run_paredao(int week);
+
 static void on_daycycle_event(DaycycleEvent ev, int day, DayPhase phase, void *ud)
 {
     (void)phase; (void)ud;
@@ -82,7 +85,7 @@ static void on_daycycle_event(DaycycleEvent ev, int day, DayPhase phase, void *u
         int w = prova_run(2002u + (uint32_t)g_week * 97u, !g_window_mode);
         if (w >= 0 && gs && w < gs->participant_count &&
             game_is_participant_active(w)) {
-            g_leader = w;
+            g_leader = w; g_leader_from_prova = true;
             log_event("Dia %d: %s venceu a prova do lider",
                       day, gs->participants[w].name);
         }
@@ -93,8 +96,21 @@ static void on_daycycle_event(DaycycleEvent ev, int day, DayPhase phase, void *u
         audio_event(AUDIO_EV_PAREDAO_FORMED);
         log_event("Dia %d: paredao formado", day); break;
     case DAYCYCLE_EVENT_ELIMINATION:
-        audio_event(AUDIO_EV_ELIMINATION);
-        log_event("Dia %d: eliminacao", day); break;
+        /* Eliminacao real no loop (janela e --play): prova dia 2, indicacao
+         * dia 4, paredao dia 7, eliminacao na noite do dia 8, 15, ...
+         * day>=7 evita eliminar na primeira noite (dia 1). */
+        if (day >= 7 && game_get_alive_count() > 1) {
+            run_paredao(g_week++);
+            if (game_get_alive_count() == 1 && gs) {
+                for (int i = 0; i < gs->participant_count; i++)
+                    if (game_is_participant_active(i))
+                        log_event("VENCEDOR: %s", gs->participants[i].name);
+                audio_event(AUDIO_EV_WINNER);
+            }
+        } else {
+            log_event("Dia %d: eliminacao (semana ainda nao fechou)", day);
+        }
+        break;
     default: break;
     }
 }
@@ -126,7 +142,7 @@ static void modules_init(void)
     hud_init();
     screenshot_init("");
     for (int i = 0; i < GAME_MAX_PARTICIPANTS; i++) needs_init(&g_needs[i]);
-    g_leader = -1; g_week = 1; g_tick = 0;
+    g_leader = -1; g_leader_from_prova = false; g_week = 1; g_tick = 0;
 }
 
 static void modules_shutdown(void)
@@ -200,8 +216,16 @@ static int run_paredao(int week)
     daily_conversations(6);
     if (n == 2) { nom[0] = alive[0]; nom[1] = alive[1]; nn = 2; }
     else {
-        /* Prova nova toda semana: lider nao fica fixo. */
-        leader = prova_run(2002u + (uint32_t)week * 7919u, !g_window_mode);
+        /* Lider da prova da semana (daycycle) se houver; senao prova nova
+         * (season headless: lider nao fica fixo). */
+        if (g_leader_from_prova && g_leader >= 0 &&
+            g_leader < gs->participant_count &&
+            game_is_participant_active(g_leader)) {
+            leader = g_leader;
+        } else {
+            leader = prova_run(2002u + (uint32_t)week * 7919u, !g_window_mode);
+        }
+        g_leader_from_prova = false;
         if (leader < 0 || leader >= gs->participant_count ||
             !game_is_participant_active(leader)) leader = alive[rand() % n];
         g_leader = leader;
@@ -286,7 +310,6 @@ static int run_play(int ticks)
     }
     printf("[BBB] PLAY headless: %d ticks, %d participantes na casa\n",
            ticks, game_get_alive_count());
-    int last_paredao_day = -1, week = 1;
     int step = ticks / 10; if (step < 1) step = 1;
     for (int t = 1; t <= ticks && game_get_alive_count() > 1; t++) {
         fsm_update(1.0f / 60.0f);
@@ -311,11 +334,7 @@ static int run_play(int ticks)
             if (needs[i].hunger < NEED_LOW) needs_apply_eat(&needs[i], 40.0f);
             if (needs[i].sleep < NEED_LOW) needs_apply_sleep(&needs[i], 50.0f);
         }
-        if (game_is_paredao_day() && game_get_alive_count() > 2 &&
-            gs->current_day - last_paredao_day >= 7) {
-            last_paredao_day = gs->current_day;
-            run_paredao(week++);
-        }
+        /* Paredao/eliminacao: callback do daycycle (noite dia 8, 15, ...). */
         if (t % step == 0 || t == ticks)
             printf("[BBB] tick %d dia %d (%s) fase %s vivos %d pos0=(%d,%d)\n",
                    t, gs->current_day, game_get_day_name(),
@@ -542,11 +561,12 @@ static void main_loop(void)
             menu_update(gdt);
             daycycle_update(gdt);   /* relogio unico: dia de 240s x velocidade */
             walk_update(gdt);   /* movimento real; house_input so seleciona/conversa */
-            if (gs && gs->active_participant_id >= 0 &&
-                gs->active_participant_id < gs->participant_count) {
-                int a = gs->active_participant_id;
-                needs_update(&g_needs[a], gdt * 0.05f);
-                autonomy_update(&g_needs[a], gdt);
+            if (gs) {
+                for (int i = 0; i < gs->participant_count; i++) {
+                    if (!game_is_participant_active(i)) continue;
+                    needs_update(&g_needs[i], gdt * 0.05f);
+                    autonomy_update(&g_needs[i], gdt);
+                }
             }
             g_tick++;
             if (g_tick % 600 == 0) daily_conversations(2);
@@ -786,7 +806,6 @@ static bool stub_load_and_test(const char *dat_path)
 {
     GraphEntry *entries = NULL;
     int count = 0;
-    int i;
     
     printf("[STUB] BBB 2002 Headless Test Mode\n");
     printf("[STUB] Data path: %s\n", dat_path);

@@ -1,0 +1,114 @@
+[
+ {
+  "provider": "nemotron",
+  "slug": "eliminacao-real-no-loop",
+  "seconds": 36.1,
+  "chars": 7314,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "needs-todos-participantes",
+  "seconds": 61.9,
+  "chars": 7028,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "paredao-screen-no-loop",
+  "seconds": 65.4,
+  "chars": 17842,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "menu-estado-jogo",
+  "seconds": 69.2,
+  "chars": 11739,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "object-personality-stubs",
+  "seconds": 24.7,
+  "chars": 2818,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "save-tamanho-real",
+  "seconds": 65.1,
+  "chars": 17053,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "warnings-wall",
+  "seconds": 56.6,
+  "chars": 8418,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "selftest-r33",
+  "seconds": 79.3,
+  "chars": 7625,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "hud-necessidades-selecionado",
+  "seconds": 53.9,
+  "chars": 6110,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "audio-eventos-finais",
+  "seconds": 57.0,
+  "chars": 6967,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "tela-vencedor-fim",
+  "seconds": 56.2,
+  "chars": 6308,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "teclas-volume-mute-ajuda",
+  "seconds": 57.7,
+  "chars": 4426,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "readme-status-real",
+  "seconds": 17.2,
+  "chars": 1552,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "play-headless-semana-completa",
+  "seconds": 69.1,
+  "chars": 6675,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "autonomia-npc-walk",
+  "seconds": 81.8,
+  "chars": 6595,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "votacao-relatorio-eventlog",
+  "seconds": 84.2,
+  "chars": 10008,
+  "error": null
+ }
+]
