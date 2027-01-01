@@ -1,46 +1,49 @@
 # BBB 2002 — port em C
 
-Port e reconstrução de Big Brother Brasil 2002, com simulação de temporada,
-menu navegável, seleção e movimento pelo mouse, necessidades, paredão e save.
-O cenário atual é o jardim/piscina original; os cômodos interiores ainda não
-foram reconstruídos. A simulação e o áudio continuam sendo implementações
-parciais do jogo original.
+A janela executa uma temporada completa: participantes autônomos, necessidades,
+relações, dia/noite, prova do líder, indicação, paredão, eliminações e vencedor.
+Mouse seleciona participantes e dá destinos; ordens de atividade e o voto do
+público permitem interferir na casa.
 
-O menu, o jardim, os personagens, os retratos e a fonte são carregados dos
-assets locais de `extracted/BBB.DAT`. Sombras, seleção e barras são desenhadas
-por código. Não há imagens geradas por IA.
+Sprites, retratos, fonte, menu e jardim vêm de `extracted/BBB.DAT`. Interiores,
+piscina jogável, sombras e barras são desenhados por código. A simulação e o
+áudio são reconstruções parciais do original. Não há imagens geradas por IA.
 
-![Casa com os sprites originais e HUD](docs/visual/casa.png)
+![Casa em simulação](docs/visual/janela-casa-viva.png)
 
-## Compilar e executar
-
-Na pasta do jogo, com compilador C e Make:
+## Compilar e jogar
 
 ```sh
 make
+./bbb
+```
+
+A janela usa o SDL2 instalado, inclusive quando só há a biblioteca de runtime
+(`libsdl2-2.0-0` no Debian/Ubuntu). `make WINDOW=1` prefere headers do sistema
+quando disponíveis e usa a mesma ponte de runtime caso estejam ausentes.
+Os comandos headless funcionam sem SDL2 nem display:
+
+```sh
 ./bbb --selftest
 ./bbb --play 700
+./bbb --play 5000
 ./bbb --season 2002
 ./bbb --screenshot casa.ppm
 ./bbb --screenshot-menu menu.ppm
 make visual-test
+make window-test
 ```
 
-O build padrão funciona sem SDL2 e executa simulações e capturas headless.
-Para jogar em uma janela, instale `libsdl2-dev` e `pkg-config` e compile:
+Clique no participante para selecionar e no chão para andar. C: comer;
+D: dormir; B: banho; T: conversar; A: piscina; R: relações. Espaço pausa;
++/- varia de 1× a 64×; F5/F9 salva/carrega; P captura; ESC abre o menu.
+Enter ou clique avança as telas de evento; 1/2/3 dá um voto extra no paredão.
+A tela final permite reiniciar com Enter.
 
-```sh
-make WINDOW=1
-./bbb
-```
-
-Setas/Enter ou mouse controlam o menu. Na casa, clique em um participante e
-depois no chão para andar, ou em outro participante para conversar. Espaço
-pausa; +/- muda a velocidade; F5 salva; F9 carrega; P captura; ESC sai.
-
-Veja [COMO-JOGAR.md](COMO-JOGAR.md) para controles, validação, limitações e
-inventário das 48 imagens GRAPH. As [capturas verificadas](docs/visual/)
-são exportadas do mesmo framebuffer RGB565 640×480 apresentado pela janela.
+[Como jogar](COMO-JOGAR.md) explica o calendário e os controles.
+[Auditoria e validação](JANELA-JOGAVEL.md) registra as desconexões corrigidas,
+os testes e as limitações. As capturas SDL foram conferidas visualmente e
+comparadas com os pixels lidos do renderer.
 
 ## Pacote com fontes e dados
 
@@ -48,10 +51,9 @@ são exportadas do mesmo framebuffer RGB565 640×480 apresentado pela janela.
 sh tools/package-playable.sh
 ```
 
-Cria `bbb-2002-jogavel.tar.gz`, contendo `bbb-pacote/` com fontes, Makefile,
-testes visuais, documentação, capturas e os três DAT locais. Extraia o arquivo,
-entre em `bbb-pacote` e compile com os comandos acima. Não inclui saves nem
-configurações pessoais. Para escolher o destino, passe o caminho como argumento.
+Atualiza `bbb-2002-jogavel.tar.gz`: fontes, Makefile, testes, documentação,
+capturas e os três DAT locais. Extraia, entre em `bbb-pacote` e execute `make`.
+Não inclui saves ou configurações pessoais. Um argumento escolhe o destino.
 
 ## Créditos
 

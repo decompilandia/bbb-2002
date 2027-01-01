@@ -21,6 +21,9 @@ typedef struct {
 static WalkState ws[GAME_MAX_PARTICIPANTS];
 static int last_count = 0;
 
+void walk_reset(void) { memset(ws, 0, sizeof ws); last_count = 0; }
+int walk_is_moving(int idx) { return idx >= 0 && idx < GAME_MAX_PARTICIPANTS && ws[idx].has_target; }
+
 static int resolve_index(GameState *g, int idx)
 {
     if (!g || idx < 0)
@@ -56,7 +59,7 @@ static void reset_slot(int i, GameState *g)
 void walk_order(int idx, int x, int y)
 {
     GameState *g = game_get_state();
-    if (!g || g->paused)
+    if (!g)
         return;
 
     int i = resolve_index(g, idx);

@@ -3,39 +3,77 @@
 ## Linux
 
 ```bash
-make                     # build headless, sem SDL2
-./bbb --play 700          # simulação na casa
-./bbb --season 2002       # temporada completa
-./bbb --selftest          # 41 testes da simulação
-./bbb --screenshot casa.ppm
-./bbb --screenshot-menu menu.ppm
-make visual-test         # integração com os assets reais
+make
+./bbb                       # janela SDL2 real
+./bbb --selftest            # testes de simulação e integração
+./bbb --play 700            # duas semanas com o mesmo passo da janela
+./bbb --play 5000           # até o vencedor, pelo mesmo calendário
+./bbb --season 2002         # temporada completa; argumento é a seed
+make visual-test           # assets originais e render read-only do paredão
+make window-test           # eventos e apresentação SDL2, até o vencedor
 ```
 
-Dados: `extracted/BBB.DAT`, `BBBMUSIC.DAT` e `BBBSOUND.DAT` estão no pacote.
-Execute a partir da pasta do jogo. As capturas usam o mesmo framebuffer RGB565
-640×480 apresentado pela janela; não são montagens.
+A janela requer o runtime SDL2 (`libsdl2-2.0-0`). Não exige headers de
+desenvolvimento: o build padrão carrega a biblioteca dinamicamente.
+`make WINDOW=1` usa headers/bibliotecas de desenvolvimento quando disponíveis,
+ou a ponte de runtime. Os modos headless funcionam mesmo sem SDL2.
+Execute da pasta do jogo, com `extracted/BBB.DAT`; os três DAT estão no pacote.
 
-Para abrir a janela real, instale SDL2 e pkg-config:
+Menu: setas ou W/S escolhem; Enter ou mouse confirma. Continuar aparece quando
+existe `bbb_save.sav`. Na casa, clicar no corpo seleciona; outro participante
+muda a seleção; clicar no chão dá uma ordem de caminhada e mantém a seleção.
 
-```bash
-sudo apt install build-essential libsdl2-dev pkg-config
-make WINDOW=1
-./bbb
-```
+| Controle | Ação |
+|---|---|
+| C / botão Comer | Caminhar à cozinha e comer |
+| D / Dormir | Ir ao quarto e dormir |
+| B / Banho | Ir ao banheiro e recuperar higiene |
+| T / Papo | Encontrar outro participante na sala e conversar |
+| A / Pisc. | Ir à piscina e recuperar diversão |
+| R | Abrir/fechar todas as relações do selecionado; mostra alianças |
+| Espaço | Pausar/retomar relógio, deslocamentos e necessidades |
+| + / - | Velocidades até 64×; 1 dia = 240 s em 1× |
+| Enter / clique | Continuar após prova, indicação, paredão e eliminação |
+| 1 / 2 / 3 no paredão | Um voto extra do público por semana |
+| F5 / F9 | Salvar/carregar posição, calendário, líder, necessidades, relações e votação |
+| P | Captura PPM da tela atual |
+| ESC | Menu da partida |
+| Enter na tela final | Nova temporada |
 
-`make WINDOW=1` exclui `sdl_stub.c` e exige os headers/bibliotecas de SDL2.
-Se SDL2 não estiver disponível, informa a dependência ausente.
+Ordens dadas em pausa ficam preparadas para a retomada. Os demais participantes
+continuam autônomos; a seleção não controla a IA de todos. Comer/dormir/banho
+só recuperam a barra após chegar ao local. Conversas presenciais aumentam
+afinidade e podem formar alianças. As necessidades também influenciam stamina
+e social usados nos resultados da prova. Barras em 100% significam bem-estar.
 
-Menu: setas ou W/S escolhem; Enter confirma. Mouse também funciona.
-Continuar fica disponível quando existe `bbb_save.sav`, criado com F5.
-Ajuda e Créditos voltam com Enter/ESC ou pelo botão Voltar. Sair pede
-confirmação; setas horizontais também alternam entre Sim e Não.
-Na casa, clique no corpo de um participante para selecionar; clique no chão
-para andar ou em outro participante para conversar. O retrato e as barras
-acompanham o participante selecionado, inclusive enquanto ele anda.
-Espaço pausa; +/- altera velocidade; F5 salva; F9 carrega; P captura; ESC sai.
-As barras mostram bem-estar: 100% é bom. O líder aparece após a prova.
+O relógio começa às 06h; a iluminação muda ao entardecer e à noite. O calendário
+usa dias do jogo: prova na manhã do dia 2; indicação na tarde do 4; formação do
+paredão ao entardecer do 7; eliminação na noite do 8. Repete a cada sete dias
+(9/11/14/15 etc.) até restar um vencedor, normalmente no dia 78. As telas param
+a simulação até confirmação, inclusive em 64×. A prova é resolvida por atributos
+e sorte; sua tela mostra os escores. A indicação e os votos automáticos usam
+as afinidades. Não há minigame manual de prova nesta versão.
+
+Os saves novos incluem uma extensão do port com as necessidades e relações.
+Saves anteriores continuam aceitos, com necessidades reinicializadas e o líder
+recalculado quando necessário. Ao carregar, os atores replanejam suas rotinas.
+
+## Visual e validação
+
+[Casa viva](docs/visual/janela-casa-viva.png), [noite](docs/visual/janela-noite.png),
+[menu](docs/visual/janela-menu.png), [paredão](docs/visual/janela-paredao.png) e
+[vencedor](docs/visual/janela-vencedor.png) foram renderizados pelo SDL2 real,
+com driver `dummy`, e comparados pixel a pixel com o framebuffer RGB565 640×480.
+As imagens foram abertas e inspecionadas. O teste percorre as 11 eliminações,
+testa seleção/mouse, ordens, pausa, velocidade e reinício. Este ambiente bloqueia
+os sockets do Xvfb, portanto não foi possível conferir a janela num desktop X11.
+
+Detalhes em [JANELA-JOGAVEL.md](JANELA-JOGAVEL.md). O jardim e os personagens
+originais foram preservados; cômodos interiores e água da piscina jogável foram
+desenhados por código. O deslocamento segue alvos em coordenadas da tela e
+separa personagens próximos; não tem navegação com colisão de móveis/paredes.
+A renderização das atividades usa as poses existentes e a descrição no HUD.
+O áudio continua parcial e não é requisito para a simulação.
 
 ## Android / Termux (headless)
 
@@ -44,25 +82,6 @@ pkg install clang make
 make CC=clang
 ./bbb --play 700
 ```
-
-## Visual e validação
-
-Capturas conferidas visualmente: [casa](docs/visual/casa.png) e
-[menu](docs/visual/menu.png). A cena exibida é o jardim/piscina original de
-GRAPH 04; não é uma reconstrução dos cômodos interiores. Personagens,
-retratos, painéis e fonte vêm de BBB.DAT. Sombras, anel de seleção,
-fundos das legendas e barras de necessidades são desenhados por código.
-Não foram usadas imagens geradas por IA.
-
-Validação: `make`; `--selftest` 41/41; `--play 700`; `--season 2002` até um
-vencedor; `make visual-test`. O teste visual decodifica os 13.416 registros
-RLE, verifica fonte/espaços, teclado e mouse do menu, save/Continuar,
-seleção pelo corpo (priorizando quem está na frente), alteração das barras com
-necessidades reais e direção estável da animação entre redesenhos.
-Também passou com AddressSanitizer e UndefinedBehaviorSanitizer
-(`ASAN_OPTIONS=detect_leaks=0`; LeakSanitizer não funciona neste sandbox).
-`make WINDOW=1` foi tentado nesta máquina: bloqueado pela ausência dos
-headers SDL2/pkg-config sdl2. A janela real não foi executada aqui.
 
 ## Inventário das 48 imagens RGB565 de GRAPH
 
@@ -75,9 +94,9 @@ A [folha de contato](docs/visual/graph-48.png) permite conferir cada imagem.
 |---:|:---:|---|---|
 | 00 | 640×480 | Logos BBB repetidos e painel violeta com cinco botões | Fundo do menu inicial |
 | 01 | 640×480 | Mesmo fundo; painel largo com dois botões inferiores | Confirmação de saída |
-| 02 | 640×480 | Mosaico dos logos BBB, sem painel central | Não usado |
+| 02 | 640×480 | Mosaico dos logos BBB, sem painel central | Fundo das telas de evento |
 | 03 | 640×480 | Painel largo com um botão inferior | Ajuda e Créditos, com botão Voltar |
-| 04 | 640×480 | Jardim: piso, grama, bancos, espreguiçadeira e piscina | Cenário da casa |
+| 04 | 640×480 | Jardim: piso, grama, bancos, espreguiçadeira e piscina | Jardim, sob os interiores desenhados por código |
 | 05 | 116×45 | Três estados de contornos/campos retangulares | Não usado |
 | 06 | 80×80 | Ícone quadrado de interrogação | Não usado |
 | 07 | 80×16 | Atlas de cinco ícones: coroa, muro, corações e símbolo circular | Não usado |

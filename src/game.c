@@ -316,7 +316,7 @@ int game_cast_vote(int from_participant, int to_participant)
             return -2;  /* Invalid voter */
         }
         /* Check if voter is alive (can vote) */
-        if (g_game.participants[from_participant].state != PARTICIPANT_STATE_ALIVE) {
+        if (g_game.participants[from_participant].state == PARTICIPANT_STATE_ELIMINATED) {
             return -3;  /* Eliminated participants cannot vote */
         }
     }
@@ -341,7 +341,7 @@ int game_cast_vote(int from_participant, int to_participant)
     
     /* Record vote */
     Participant *target = &g_game.participants[to_participant];
-    if (target->state == PARTICIPANT_STATE_ALIVE) {
+    if (target->state != PARTICIPANT_STATE_ELIMINATED) {
         target->votes_received++;
         g_game.voting.votes_cast++;
     }

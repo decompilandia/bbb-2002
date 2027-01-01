@@ -5,6 +5,7 @@
 
 #include "save.h"
 #include "game.h"
+#include "simulation.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -271,6 +272,8 @@ int Save_Save(const char *filename)
         agent[61] = pt->social;
         ok = Save_WriteShortInt(&id, fp) && Save_Write(agent, sizeof(agent), fp);
     }
+    if (ok) simulation_save(fp);
+    if (ferror(fp)) ok = 0;
     fclose(fp);
     return ok ? 1 : 0;
 }
@@ -332,10 +335,11 @@ int Save_Load(const char *filename)
         pt->stamina = agent[60];
         pt->social = agent[61];
     }
-    fclose(fp);
     if (!game_get_state()) game_init();
     GameState *gs = game_get_state();
-    if (!gs) return 0;
+    if (!gs) { fclose(fp); return 0; }
     *gs = tmp;
+    simulation_load(fp);
+    fclose(fp);
     return 1;
 }

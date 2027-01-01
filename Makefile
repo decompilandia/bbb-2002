@@ -1,19 +1,19 @@
 CC ?= gcc
 CFLAGS ?= -O2 -Wall -Wextra -std=gnu99 -Isrc
 SOURCES = $(wildcard src/*.c)
-ifeq ($(WINDOW),1)
-SOURCES := $(filter-out src/sdl_stub.c,$(SOURCES))
-endif
 TARGET = bbb
 
-# make: stub headless. make WINDOW=1: exige SDL2 real.
+# Default: SDL2 runtime bridge (no development headers needed), plus headless CLI.
+# WINDOW=1 prefers system SDL2 headers when available, otherwise uses the bridge.
 SDL2_LIBS := $(shell pkg-config --libs sdl2 2>/dev/null)
 ifeq ($(WINDOW),1)
 ifneq ($(SDL2_LIBS),)
+  SOURCES := $(filter-out src/sdl_stub.c,$(SOURCES))
   CFLAGS += $(shell pkg-config --cflags sdl2)
-  LDFLAGS = -lm -ldl $(SDL2_LIBS)
+  LDFLAGS = -lm -ldl $(SDL2_LIBS) $(shell pkg-config --libs SDL2_mixer 2>/dev/null)
 else
-  $(error SDL2 nao encontrado. Instale libsdl2-dev e pkg-config para make WINDOW=1)
+  CFLAGS += -DBBB_SDL_STUB
+  LDFLAGS = -lm -ldl
 endif
 else
   CFLAGS += -DBBB_SDL_STUB
@@ -33,7 +33,10 @@ test: $(TARGET)
 visual-test:
 	$(CC) $(CFLAGS) $(filter-out src/main.c,$(SOURCES)) tools/visual_check.c -o /tmp/bbb-visual-check $(LDFLAGS)
 	/tmp/bbb-visual-check
+window-test:
+	$(CC) $(CFLAGS) $(filter-out src/main.c,$(SOURCES)) tools/window_check.c -o /tmp/bbb-window-check $(LDFLAGS)
+	/tmp/bbb-window-check
 clean:
 	rm -f $(TARGET)
 FORCE:
-.PHONY: all play season test visual-test clean FORCE
+.PHONY: all play season test visual-test window-test clean FORCE

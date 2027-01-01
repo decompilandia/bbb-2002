@@ -37,7 +37,7 @@ static void clamp_config(Config *c)
     if (c->volume < 0) c->volume = 0;
     if (c->volume > 100) c->volume = 100;
     if (c->game_speed < 1) c->game_speed = 1;
-    if (c->game_speed > 10) c->game_speed = 10;
+    if (c->game_speed > 64) c->game_speed = 64;
     if (c->difficulty < 0) c->difficulty = 0;
     if (c->difficulty > 2) c->difficulty = 2;
 }

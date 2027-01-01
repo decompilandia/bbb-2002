@@ -6,6 +6,7 @@
 #define BBB_FSM_H
 
 #include <stdbool.h>
+#include "needs.h"
 
 /* Initialization */
 bool fsm_init(void);
@@ -13,6 +14,7 @@ void fsm_shutdown(void);
 
 /* Update (called each frame) */
 void fsm_update(float dt);
+void fsm_bind_needs(Needs *needs);
 
 /* Input handling */
 void fsm_handle_key(int keycode);

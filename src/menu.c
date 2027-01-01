@@ -301,11 +301,11 @@ void menu_render(void)
         const char *help[] = {
             "Clique em um participante para selecionar.",
             "Depois, clique no chao para caminhar",
-            "ou em outro participante para conversar.",
-            "Cuide das necessidades e escape do paredao.",
+            "Outro participante: seleciona. T: conversar.",
+            "C: comer  D: dormir  B: banho  A: piscina",
             "Espaco: pausa   + / -: velocidade",
             "F5: salvar   F9: carregar   P: foto",
-            "ESC: sair da partida"
+            "R: relacoes   ESC: menu   Enter: continuar telas"
         };
         for (int i = 0; i < 7; i++) centered(help[i], 193+i*20, 0xffff, 1);
     } else if (g_menu.state == MENU_STATE_CREDITS) {

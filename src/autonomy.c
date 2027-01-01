@@ -1,115 +1,115 @@
-#include <stddef.h>
-#include <stdlib.h>
-/* src/autonomy.c */
 #include "autonomy.h"
-
 #include "game.h"
-
+#include "walk.h"
+#include "rooms.h"
+#include "relations.h"
+#include "eventlog.h"
+#include "daycycle.h"
 #include <math.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 
-#define AUTONOMY_SPEED   180.0f
-#define AUTONOMY_ARRIVE  12.0f
+typedef struct { int activity, partner; float timer, social_timer; bool moving, manual; } Actor;
+static Actor actors[GAME_MAX_PARTICIPANTS];
+static const RoomId destinations[] = {ROOM_COZINHA, ROOM_QUARTO, ROOM_BANHO, ROOM_SALA, ROOM_PISCINA};
+static const char *names[] = {"Comendo", "Dormindo", "Tomando banho", "Conversando", "Na piscina"};
+static const ParticipantState states[] = {PARTICIPANT_STATE_EATING, PARTICIPANT_STATE_SLEEPING,
+    PARTICIPANT_STATE_BATH, PARTICIPANT_STATE_TALKING, PARTICIPANT_STATE_SWIMMING};
 
-/* Fixed house areas (640x480): kitchen, bedroom, bathroom, living room. */
-static const float AUTONOMY_TARGETS[4][2] = {
-    { 560.0f, 120.0f }, /* 0: hunger -> geladeira/cozinha */
-    { 120.0f, 380.0f }, /* 1: sleep  -> cama/quarto */
-    { 560.0f, 380.0f }, /* 2: hygiene-> chuveiro/banheiro */
-    { 320.0f, 240.0f }  /* 3: fun    -> sofa/sala */
-};
-
-static float autonomy_need_value(const Needs *n, int type)
-{
-    switch (type) {
-        case 0: return n->hunger;
-        case 1: return n->sleep;
-        case 2: return n->hygiene;
-        default: return n->fun;
-    }
+void autonomy_reset(void) {
+    memset(actors, 0, sizeof actors);
+    for (int i = 0; i < GAME_MAX_PARTICIPANTS; i++) actors[i].activity = actors[i].partner = -1;
 }
-
-static float ax = 320.0f;
-static float ay = 240.0f;
-static int target_need = -1;
-
-void autonomy_update(Needs *needs, float dt)
-{
-    Participant *p = NULL;
-    GameState *gs;
-    int urgent;
-    float value;
-    float tx, ty, dx, dy, dist, step;
-
-    if (!needs || dt <= 0.0f)
+static void start(int id, int activity, int partner, bool manual) {
+    if (id < 0 || id >= GAME_MAX_PARTICIPANTS || !game_is_participant_active(id)) return;
+    Actor *a = &actors[id];
+    const RoomInfo *r = rooms_get(destinations[activity]);
+    a->manual = manual;
+    a->activity = activity; a->partner = partner; a->moving = true;
+    a->timer = 0; a->social_timer = 0;
+    walk_order(id, r->x+28+(id%4)*29, activity == 4 ? r->y+85+(id/4)*15 : r->y+r->h-22-(id/4)*17);
+}
+static void order_activity(int id, int activity, bool manual) {
+    if (id < 0 || id >= GAME_MAX_PARTICIPANTS || activity < 0 || activity > 4 || !game_is_participant_active(id)) return;
+    int partner = -1;
+    if (activity == 3) {
+        GameState *g = game_get_state();
+        for (int k = 1; k < g->participant_count; k++) {
+            int j = (id+k)%g->participant_count;
+            if (game_is_participant_active(j) && !actors[j].manual && (manual || actors[j].activity == -1 || actors[j].activity == 3)) { partner = j; break; }
+        }
+    }
+    start(id, activity, partner, manual);
+    if (partner >= 0) start(partner, 3, id, manual);
+}
+void autonomy_order(int id, int activity) { order_activity(id, activity, true); }
+void autonomy_walk(int id, int x, int y) {
+    if (id < 0 || id >= GAME_MAX_PARTICIPANTS) return;
+    actors[id].activity = -2; actors[id].moving = true; actors[id].manual = true; actors[id].timer = 0;
+    walk_order(id, x, y);
+}
+const char *autonomy_activity_name(int id) {
+    if (id < 0 || id >= GAME_MAX_PARTICIPANTS) return "Na casa";
+    Participant *p = &game_get_state()->participants[id];
+    if (p->state == PARTICIPANT_STATE_WALKING) return "Caminhando";
+    int activity = actors[id].activity;
+    return activity >= 0 && activity <= 4 ? names[activity] : "Na casa";
+}
+void autonomy_actor_update(int id, Needs *n, float dt) {
+    if (!n || dt <= 0 || !game_is_participant_active(id)) return;
+    Participant *p = &game_get_state()->participants[id]; Actor *a = &actors[id];
+    needs_update(n, dt*.55f);
+    if (a->activity == -1) {
+        int urgent = needs_get_urgent(n);
+        float low = 100-needs_get_priority(n, urgent);
+        int action = low < 45 ? urgent : (id + game_get_day() + rand()%5)%5;
+        if (daycycle_get_phase() == DAY_PHASE_NIGHT && n->sleep < 85) action = 1;
+        /* Pair conversations explicitly; other actors keep their own goals. */
+        if (action == 3) order_activity(id, action, false); else start(id, action, -1, false);
         return;
-
-    urgent = needs_get_urgent(needs);
-    value = autonomy_need_value(needs, urgent);
-
-    /* No urgent need: stay idle. */
-    if (value >= NEED_LOW) {
-        target_need = -1;
+    }
+    if (a->moving) {
+        if (walk_is_moving(id)) return;
+        a->moving = false;
+        if (a->activity >= 0) {
+            eventlog_addf(game_get_day(), (int)(daycycle_get_time()/10+6)%24,
+                          "%s: %s", p->name, names[a->activity]);
+        }
+    }
+    a->timer += dt;
+    if (a->activity == -2) {
+        if (a->timer > 8) { a->activity = -1; a->manual = false; }
         return;
     }
-
-    if (target_need != urgent)
-        target_need = urgent;
-
-    tx = AUTONOMY_TARGETS[urgent][0];
-    ty = AUTONOMY_TARGETS[urgent][1];
-
-    gs = game_get_state();
-    if (gs)
-        p = game_get_participant(gs->active_participant_id);
-
-    if (p && p->state != PARTICIPANT_STATE_ELIMINATED) {
-        ax = (float)p->x;
-        ay = (float)p->y;
-    } else {
-        p = NULL;
+    int act = a->activity;
+    p->state = states[act];
+    switch (act) {
+    case 0: needs_apply_eat(n, dt*5); break;
+    case 1: needs_apply_sleep(n, dt*4); break;
+    case 2: needs_apply_hygiene(n, dt*7); break;
+    case 3:
+        if (a->partner >= 0 && game_is_participant_active(a->partner)) {
+            Participant *b = &game_get_state()->participants[a->partner];
+            if (abs(p->x-b->x) < 110 && abs(p->y-b->y) < 60 && !walk_is_moving(a->partner)) {
+                needs_apply_fun(n, dt*4); a->social_timer += dt;
+                if (a->social_timer >= 5 && id < a->partner) {
+                    a->social_timer = 0;
+                    relations_conversation(id, a->partner, RELATIONS_CONVERSATION_DELTA);
+                    if (relations_get_affinity(id, a->partner) >= RELATIONS_ALLIANCE_THRESHOLD)
+                        relations_form_alliance(id, a->partner);
+                    eventlog_addf(game_get_day(), (int)(daycycle_get_time()/10+6)%24,
+                                  "%s conversa com %s", p->name, b->name);
+                }
+            }
+        }
+        break;
+    case 4: needs_apply_fun(n, dt*5); break;
     }
-
-    dx = tx - ax;
-    dy = ty - ay;
-    dist = sqrtf(dx * dx + dy * dy);
-
-    if (dist > AUTONOMY_ARRIVE) {
-        step = AUTONOMY_SPEED * dt;
-        if (step > dist)
-            step = dist;
-        ax += (dx / dist) * step;
-        ay += (dy / dist) * step;
-
-        if (p) {
-            p->x = (int)(ax + 0.5f);
-            p->y = (int)(ay + 0.5f);
-            p->state = PARTICIPANT_STATE_WALKING;
-        }
-    } else {
-        switch (urgent) {
-            case 0:
-                needs_apply_eat(needs, 30.0f * dt);
-                if (p) p->state = PARTICIPANT_STATE_EATING;
-                break;
-            case 1:
-                needs_apply_sleep(needs, 24.0f * dt);
-                if (p) p->state = PARTICIPANT_STATE_SLEEPING;
-                break;
-            case 2:
-                needs_apply_hygiene(needs, 20.0f * dt);
-                if (p) p->state = PARTICIPANT_STATE_BATH;
-                break;
-            default:
-                needs_apply_fun(needs, 20.0f * dt);
-                if (p) p->state = PARTICIPANT_STATE_TALKING;
-                break;
-        }
-
-        ax = tx;
-        ay = ty;
-        if (p) {
-            p->x = (int)(tx + 0.5f);
-            p->y = (int)(ty + 0.5f);
-        }
-    }
+    p->room_id = destinations[act];
+    p->stamina = (uint8_t)n->sleep; p->social = (uint8_t)n->fun;
+    if (a->timer > 15+id%6) { a->activity = -1; a->manual = false; p->state = PARTICIPANT_STATE_ALIVE; }
+}
+void autonomy_update(Needs *n, float dt) {
+    autonomy_actor_update(game_get_state()->active_participant_id, n, dt);
 }

@@ -18,6 +18,7 @@ typedef void (*DaycycleEventCallback)(DaycycleEvent event, int day, DayPhase pha
 bool daycycle_init(void);
 void daycycle_shutdown(void);
 void daycycle_reset(void);
+void daycycle_restore(void);
 void daycycle_update(float dt);
 
 int daycycle_register_callback(DaycycleEventCallback cb, void *user_data);

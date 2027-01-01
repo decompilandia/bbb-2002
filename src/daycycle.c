@@ -74,9 +74,6 @@ static void trigger_scheduled(DayPhase phase)
     if (!triggered[DAYCYCLE_EVENT_ELIMINATION] &&
         !game_is_paredao_day() && day % 7 == 1 && phase == DAY_PHASE_NIGHT) {
         triggered[DAYCYCLE_EVENT_ELIMINATION] = true;
-        if (game_is_voting_active()) {
-            game_resolve_elimination();
-        }
         fire_event(DAYCYCLE_EVENT_ELIMINATION);
     }
 }
@@ -126,7 +123,18 @@ void daycycle_shutdown(void)
 
 void daycycle_reset(void)
 {
-    daycycle_init();
+    reset_triggered();
+    day_time = 0;
+    GameState *g = game_get_state();
+    if (g) { g->day_tick = 0; g->current_phase = DAY_PHASE_MORNING; }
+}
+
+void daycycle_restore(void)
+{
+    reset_triggered();
+    GameState *g = game_get_state();
+    day_time = g ? (float)g->day_tick : 0;
+    if (day_time < 0 || day_time >= DAY_SECONDS) day_time = 0;
 }
 
 void daycycle_update(float dt)

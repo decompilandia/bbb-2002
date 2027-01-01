@@ -32,7 +32,7 @@
 typedef struct {int x,y,w,h;} SDL_Rect;
 
 /* Pixel formats */
-#define SDL_PIXELFORMAT_RGB565  0x00000000
+#define SDL_PIXELFORMAT_RGB565  0x15151002
 
 /* Texture access */
 #define SDL_TEXTUREACCESS_STREAMING 1
@@ -71,55 +71,41 @@ typedef struct Mix_Chunk Mix_Chunk;
 /* SDL_Event union forward declaration */
 typedef union SDL_Event SDL_Event;
 
-/* Window event */
+/* SDL2 ABI, also used by the optional runtime bridge. */
 typedef struct SDL_WindowEvent {
-    uint32_t type;
-    uint32_t windowID;
-    uint8_t event;
-    int32_t data1;
-    int32_t data2;
+    uint32_t type, timestamp, windowID;
+    uint8_t event, padding1, padding2, padding3;
+    int32_t data1, data2;
 } SDL_WindowEvent;
-
-/* Keyboard event */
 typedef struct SDL_KeyboardEvent {
-    uint32_t type;
-    uint32_t windowID;
-    uint8_t state;
-    uint8_t repeat;
-    struct SDL_Keysym {
-        int32_t sym;
-        uint16_t mod;
-        uint32_t scancode;
-    } keysym;
+    uint32_t type, timestamp, windowID;
+    uint8_t state, repeat, padding2, padding3;
+    struct SDL_Keysym { int32_t scancode, sym; uint16_t mod; uint32_t unused; } keysym;
 } SDL_KeyboardEvent;
-
-/* Mouse button event */
 typedef struct SDL_MouseButtonEvent {
-    uint32_t type;
-    uint32_t windowID;
-    uint8_t button;
-    uint8_t state;
-    int32_t x;
-    int32_t y;
+    uint32_t type, timestamp, windowID, which;
+    uint8_t button, state, clicks, padding1;
+    int32_t x, y;
 } SDL_MouseButtonEvent;
-
-/* Event union */
 union SDL_Event {
     uint32_t type;
     SDL_WindowEvent window;
     SDL_KeyboardEvent key;
     SDL_MouseButtonEvent button;
+    uint8_t padding[56];
 };
 
 /* SDL surface structure */
 struct SDL_Surface {
-    int w;
-    int h;
-    int pitch;
-    void *pixels;
-    uint32_t format;
     uint32_t flags;
-    void *userdata;
+    void *format;
+    int w, h, pitch;
+    void *pixels, *userdata;
+    int locked;
+    void *list_blitmap;
+    SDL_Rect clip_rect;
+    void *map;
+    int refcount;
 };
 
 /* Function declarations */
@@ -132,6 +118,7 @@ extern const char *SDL_GetError(void);
 /* Window/Renderer */
 extern SDL_Window *SDL_CreateWindow(const char *title, int x, int y, int w, int h, uint32_t flags);
 extern void SDL_DestroyWindow(SDL_Window *window);
+extern void SDL_GetWindowSize(SDL_Window *window, int *w, int *h);
 extern SDL_Renderer *SDL_CreateRenderer(SDL_Window *window, int index, uint32_t flags);
 extern void SDL_DestroyRenderer(SDL_Renderer *renderer);
 extern int SDL_SetRenderDrawColor(SDL_Renderer *renderer, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
@@ -179,8 +166,8 @@ extern Mix_Music *Mix_LoadMUS(const char *path);
 extern void Mix_FreeMusic(Mix_Music *music);
 extern int Mix_PlayChannel(int channel, Mix_Chunk *chunk, int loops);
 extern int Mix_PlayMusic(Mix_Music *music, int loops);
-extern void Mix_HaltChannel(int channel);
-extern void Mix_HaltMusic(void);
+extern int Mix_HaltChannel(int channel);
+extern int Mix_HaltMusic(void);
 extern int Mix_Pause(int channel);
 extern void Mix_PauseMusic(void);
 extern int Mix_Resume(int channel);

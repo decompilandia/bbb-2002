@@ -3,6 +3,8 @@
 #define BBB_WALK_H
 
 void walk_update(float dt);
+void walk_reset(void);
+int walk_is_moving(int idx);
 void walk_order(int idx, int x, int y);
 
 #endif /* BBB_WALK_H */

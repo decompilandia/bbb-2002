@@ -34,6 +34,7 @@ bool hud_init(void);
 
 /* Shutdown HUD module */
 void hud_shutdown(void);
+void hud_toggle_relations(void);
 
 /* Render HUD for selected participant (participant ID, -1 for none) */
 void hud_render(int selected);

@@ -1,14 +1,15 @@
 #include "rooms.h"
 
+/* Screen-space rooms used by rendering, click orders and actor destinations. */
 static const RoomInfo s_rooms[ROOM_COUNT] = {
-    { ROOM_QUARTO,         "Quarto",          10,  10, 140, 220, 4 },
-    { ROOM_SALA,           "Sala",           170,  10, 140, 220, 6 },
-    { ROOM_COZINHA,        "Cozinha",        330,  10, 140, 220, 4 },
-    { ROOM_JARDIM,         "Jardim",         490,  10, 140, 220, 8 },
-    { ROOM_PISCINA,        "Piscina",         10, 250, 140, 220, 6 },
-    { ROOM_ACADEMIA,       "Academia",       170, 250, 140, 220, 4 },
-    { ROOM_BANHO,          "Banho",          330, 250, 140, 220, 2 },
-    { ROOM_CONFESSIONARIO, "Confessionario", 490, 250, 140, 220, 1 }
+    { ROOM_QUARTO, "Quarto", 6, 44, 151, 133, 4 },
+    { ROOM_SALA, "Sala", 165, 44, 151, 133, 6 },
+    { ROOM_COZINHA, "Cozinha", 324, 44, 151, 133, 4 },
+    { ROOM_JARDIM, "Jardim", 6, 185, 151, 175, 8 },
+    { ROOM_PISCINA, "Piscina", 483, 185, 151, 175, 6 },
+    { ROOM_ACADEMIA, "Academia", 165, 185, 151, 175, 4 },
+    { ROOM_BANHO, "Banheiro", 483, 44, 151, 133, 2 },
+    { ROOM_CONFESSIONARIO, "Confessionario", 324, 185, 151, 175, 1 }
 };
 
 int rooms_count(void) {
