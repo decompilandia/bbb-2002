@@ -33,6 +33,8 @@ void dialogue_clear(void)
 {
     g_count = 0;
     memset(g_bubbles, 0, sizeof(g_bubbles));
+    for (int i = 0; i < GAME_MAX_PARTICIPANTS; i++)
+        g_speaker_group[i] = -1;
 }
 
 static int group_for(int speaker)

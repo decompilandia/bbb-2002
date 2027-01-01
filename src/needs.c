@@ -42,35 +42,29 @@ void needs_update(Needs *n, float dt)
 void needs_apply_eat(Needs *n, float amount)
 {
     if (!n || !needs_valid_amount(amount)) return;
-    n->hunger += amount;
-    if (n->hunger > 100) n->hunger = 100;
+    n->hunger = needs_clamp(n->hunger + amount);
     /* Eating also slightly helps fun */
-    n->fun += amount * 0.1f;
-    if (n->fun > 100) n->fun = 100;
+    n->fun = needs_clamp(n->fun + amount * 0.1f);
 }
 
 void needs_apply_sleep(Needs *n, float amount)
 {
     if (!n || !needs_valid_amount(amount)) return;
-    n->sleep += amount;
-    if (n->sleep > 100) n->sleep = 100;
+    n->sleep = needs_clamp(n->sleep + amount);
 }
 
 void needs_apply_hygiene(Needs *n, float amount)
 {
     if (!n || !needs_valid_amount(amount)) return;
-    n->hygiene += amount;
-    if (n->hygiene > 100) n->hygiene = 100;
+    n->hygiene = needs_clamp(n->hygiene + amount);
 }
 
 void needs_apply_fun(Needs *n, float amount)
 {
     if (!n || !needs_valid_amount(amount)) return;
-    n->fun += amount;
-    if (n->fun > 100) n->fun = 100;
+    n->fun = needs_clamp(n->fun + amount);
     /* Fun activities can slightly reduce sleep need */
-    n->sleep -= amount * 0.1f;
-    if (n->sleep < 0) n->sleep = 0;
+    n->sleep = needs_clamp(n->sleep - amount * 0.1f);
 }
 
 int needs_get_urgent(const Needs *n)
@@ -98,6 +92,8 @@ int needs_get_urgent(const Needs *n)
 float needs_get_priority(const Needs *n, int need_type)
 {
     if (!n) return 0;
+    if (!isfinite(n->hunger) || !isfinite(n->sleep) ||
+        !isfinite(n->hygiene) || !isfinite(n->fun)) return 0;
     switch (need_type) {
         case 0: return 100.0f - n->hunger;
         case 1: return 100.0f - n->sleep;
@@ -119,6 +115,8 @@ void needs_print(const Needs *n, int char_id)
 bool needs_has_critical(const Needs *n)
 {
     if (!n) return false;
+    if (!isfinite(n->hunger) || !isfinite(n->sleep) ||
+        !isfinite(n->hygiene) || !isfinite(n->fun)) return true;
     return (n->hunger < NEED_CRITICAL ||
             n->sleep < NEED_CRITICAL ||
             n->hygiene < NEED_CRITICAL ||

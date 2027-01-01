@@ -70,7 +70,8 @@ bool audio_events_init(void)
     mixer.volume = volume;
     mixer.enabled = enabled;
     if (!sdl_dyn_audio_open(callback, &mixer)) {
-        fprintf(stderr, "[AUDIO] %s; audio desativado\n", sdl_dyn_audio_error());
+        { const char *err37 = sdl_dyn_audio_error();
+          fprintf(stderr, "[AUDIO] %s; audio desativado\n", err37 ? err37 : "erro de audio"); }
         goto fail;
     }
     initialized = true;

@@ -57,19 +57,23 @@ bool publicvote_run(uint32_t seed, const int *nominees, int count, const float *
         return false;
     }
     if (nominees == NULL) {
+        clear_state();
         return false;
     }
     if (count < 2 || count > 8) {
+        clear_state();
         return false;
     }
 
     for (int i = 0; i < count; i++) {
         /* Frente 24: indicado fora dos slots invalida a votacao. */
         if (nominees[i] < 0 || nominees[i] >= GAME_MAX_PARTICIPANTS) {
+            clear_state();
             return false;
         }
         for (int j = 0; j < i; j++) {
             if (nominees[i] == nominees[j]) {
+                clear_state();
                 return false;
             }
         }
@@ -78,6 +82,7 @@ bool publicvote_run(uint32_t seed, const int *nominees, int count, const float *
     if (weights != NULL) {
         for (int i = 0; i < count; i++) {
             if (!isfinite(weights[i]) || weights[i] < 0.0f) {
+                clear_state();
                 return false;
             }
         }

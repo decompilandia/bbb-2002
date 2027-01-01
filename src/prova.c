@@ -96,10 +96,11 @@ static void prova_compute(ProvaContext *ctx, GameState *game) {
         uint64_t roll = prova_splitmix64(&rng_state);
         e->random_roll = (uint32_t)(roll % 1000U);
 
-        e->score = (int)e->stamina * 3 +
-                   (int)e->social * 2 +
-                   (int)e->days_in_game * 4 +
-                   (int)(e->random_roll % 101U);
+        int64_t score37 = (int64_t)e->stamina * 3 +
+                          (int64_t)e->social * 2 +
+                          (int64_t)e->days_in_game * 4 +
+                          (int64_t)(e->random_roll % 101U);
+        e->score = score37 > INT32_MAX ? INT32_MAX : (int)score37;
 
         if (ctx->mode == PROVA_MODE_PLAYABLE && game != NULL &&
             e->participant_id == game->active_participant_id) {
@@ -251,6 +252,8 @@ bool prova_is_finished(void) {
 
 int prova_finish(void) {
     if (!g_initialized) return -1; /* nao computa sobre estado zerado */
+    if (g_prova.state == PROVA_STATE_IDLE && g_prova.participant_count <= 0)
+        return -1; /* reset sem nova prova nao computa contexto zerado */
     if (g_prova.state != PROVA_STATE_FINISHED) {
         prova_compute(&g_prova, game_get_state());
     }

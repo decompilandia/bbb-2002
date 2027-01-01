@@ -1878,6 +1878,32 @@ int selftest_run(void) {
                       "frente36: artwork escala nao finita e house_view NULL/extremo seguros"); }
         test_assert(fsm_get_character_state(-1) == -1,
                     "frente36: fsm estado de slot invalido sem deref");
+        { Needs nd37; needs_init(&nd37); nd37.hunger = NAN; nd37.fun = INFINITY;
+          needs_apply_eat(&nd37, 10.0f);
+          test_assert(nd37.hunger >= 0.0f && nd37.hunger <= 100.0f &&
+                      nd37.fun == 100.0f && needs_get_priority(&nd37, 0) >= 0.0f,
+                      "frente37: needs clamp nao propaga NaN/Inf");
+          nd37.sleep = NAN;
+          test_assert(needs_has_critical(&nd37) &&
+                      needs_get_priority(&nd37, 1) == 0.0f,
+                      "frente37: needs nao finito e critico e prioridade zero"); }
+        { int nom37[2] = {0, 1}; int bad37[2] = {0, GAME_MAX_PARTICIPANTS};
+          bool pv37 = publicvote_init() && publicvote_run(7u, nom37, 2, NULL) &&
+                      publicvote_count() == 2 && !publicvote_run(7u, bad37, 2, NULL);
+          test_assert(pv37 && publicvote_count() == 0 &&
+                      publicvote_eliminated() == -1,
+                      "frente37: publicvote run invalido nao expoe resultado anterior"); }
+        { eventlog_shutdown();
+          bool ev37 = !eventlog_dump(NULL) && !eventlog_addf(0, 0, "x");
+          eventlog_init();
+          test_assert(ev37, "frente37: eventlog dump/addf sem init recusam"); }
+        { prova_init(); prova_reset();
+          test_assert(prova_finish() == -1 && prova_get_winner() == -1,
+                      "frente37: prova finish apos reset nao computa zerado");
+          prova_init(); }
+        test_assert(!confessional_record(0, -1, 12, 50) &&
+                    !confessional_record(0, 1, 24, 50),
+                    "frente37: confessionario recusa dia/hora invalidos");
     }
 
     /* 18. Cleanup */

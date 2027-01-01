@@ -54,7 +54,7 @@ bool eventlog_addf(int day, int hour, const char *fmt, ...)
     char buffer[EVENTLOG_TEXT_MAX];
     va_list args;
 
-    if (fmt == NULL)
+    if (!g_ready || fmt == NULL || day < 0 || hour < 0 || hour > 23)
         return false;
 
     va_start(args, fmt);
@@ -111,6 +111,9 @@ bool eventlog_dump(const char *path)
 {
     FILE *file;
     size_t i;
+
+    if (!g_ready)
+        return false;
 
     if (path != NULL && path[0] != '\0')
         file = fopen(path, "w");

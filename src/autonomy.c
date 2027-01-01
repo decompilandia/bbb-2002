@@ -39,8 +39,9 @@ void autonomy_reset(void) {
         strcpy(actors[i].fsm,"DEFAULT");
     }
 }
-static bool valid(int id) { return id>=0 && id<game_get_state()->participant_count && game_is_participant_active(id); }
+static bool valid(int id) { GameState *g37=game_get_state(); return g37 && id>=0 && id<g37->participant_count && id<GAME_MAX_PARTICIPANTS && game_is_participant_active(id); }
 static void notice(const char *msg) {
+    if (!msg) return;
     eventlog_add(game_get_day(),(int)(daycycle_get_time()/10+6)%24,msg);
 }
 static void abort_object(int id,const char *msg,Participant *p) {

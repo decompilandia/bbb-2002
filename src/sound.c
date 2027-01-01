@@ -119,6 +119,7 @@ int sound_load_effect(int id, const void *data, size_t size)
     /* Free existing */
     if (g_sound.sounds[id]) {
         Mix_FreeChunk(g_sound.sounds[id]);
+        g_sound.sounds[id] = NULL; /* falha no reload nao deixa ponteiro pendente */
     }
 
     /* Create chunk from memory (replaces DirectSound buffer creation) */

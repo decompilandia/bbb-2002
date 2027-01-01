@@ -77,7 +77,8 @@ bool credits_load(void) {
         if (!ok) break;
         /* Strip original <C=N> colour tag. */
         if (len >= 5 && buf[pos] == '<' && buf[pos + 1] == 'C' &&
-            buf[pos + 2] == '=' && buf[pos + 4] == '>') {
+            buf[pos + 2] == '=' && buf[pos + 3] >= '0' && buf[pos + 3] <= '9' &&
+            buf[pos + 4] == '>') {
             color = buf[pos + 3] - '0';
             pos += 5;
             len -= 5;
