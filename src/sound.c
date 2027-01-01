@@ -111,7 +111,8 @@ void sound_shutdown(void)
 
 int sound_load_effect(int id, const void *data, size_t size)
 {
-    if (!g_sound.initialized || id < 0 || id >= 256) {
+    if (!g_sound.initialized || id < 0 || id >= 256 ||
+        !data || size == 0 || size > 0x7fffffffu) {
         return -1;
     }
 
@@ -151,6 +152,7 @@ int sound_play_effect(int id, int volume)
 
     int channel = Mix_PlayChannel(-1, g_sound.sounds[id], 0);
     if (channel >= 0 && volume >= 0) {
+        if (volume > MIX_MAX_VOLUME) volume = MIX_MAX_VOLUME;
         Mix_Volume(channel, volume);
     }
 
@@ -159,7 +161,7 @@ int sound_play_effect(int id, int volume)
 
 int sound_load_music(const char *path)
 {
-    if (!g_sound.initialized) {
+    if (!g_sound.initialized || !path) {
         return -1;
     }
 
@@ -224,6 +226,8 @@ void sound_set_master_volume(int volume)
     if (!g_sound.initialized) {
         return;
     }
+    if (volume < 0) volume = 0;
+    if (volume > MIX_MAX_VOLUME) volume = MIX_MAX_VOLUME;
 
     g_sound.master_volume = volume;
     Mix_Volume(-1, volume);
@@ -288,7 +292,7 @@ int sound_get_music_track_list(char track_names[][32], int max_tracks)
     /* Parse directory entries: 32-byte name + 4-byte offset + 4-byte size */
     for (uint32_t i = 0; i < count; i++) {
         uint8_t entry[40];
-        read_size = dat_read(DAT_TYPE_MUSIC, 4 + i * 40, entry, 40);
+        read_size = dat_read(DAT_TYPE_MUSIC, 4 + (size_t)i * 40, entry, 40);
         
         if (read_size != 40) {
             fprintf(stderr, "Failed to read track entry %u\n", i);

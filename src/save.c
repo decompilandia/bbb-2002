@@ -129,9 +129,19 @@ int Save_Validate(const char *filename)
         fclose(fp);
         return 0;
     }
+    if (le32_read(raw) != save_magic) {
+        fclose(fp);
+        return 0;
+    }
+    /* Magic sozinho nao basta: save truncado habilitava o Continuar e o
+     * load falhava depois. Exige o layout fixo original completo. */
+    if (fseek(fp, 0, SEEK_END) != 0 || ftell(fp) < (long)SAVE_FIXED_SIZE) {
+        fclose(fp);
+        return 0;
+    }
 
     fclose(fp);
-    return (le32_read(raw) == save_magic) ? 1 : 0;
+    return 1;
 }
 
 /*******************************************************************************
@@ -495,7 +505,10 @@ int Save_Load(const char *filename)
             return 0;
         }
         uint32_t count = le32_read(raw4);
-        if (count <= SAVE_AGENT_COUNT || count > GAME_MAX_PARTICIPANTS) {
+        /* Extensao tem de concordar com o global_state: divergencia
+         * carregava participantes fantasmas ou ignorava existentes. */
+        if (count <= SAVE_AGENT_COUNT || count > GAME_MAX_PARTICIPANTS ||
+            count != (uint32_t)tmp.participant_count) {
             fclose(fp);
             return 0;
         }

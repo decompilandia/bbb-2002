@@ -214,7 +214,7 @@ void simulation_update(float dt) {
     }
 }
 bool simulation_eligible(int id) {
-    if(!game_is_participant_active(id)) return false;
+    if(!initialized || !game_is_participant_active(id)) return false;
     if(sim.screen==SIM_SELECT) return true;
     if(sim.screen==SIM_NOMINATION) return sim.stage==0 && sim.leader==sim.player && !sim.watching && id!=sim.leader;
     if(sim.screen==SIM_GROUP) return sim.stage==0 && !sim.watching && id!=sim.player && id!=sim.leader && id!=sim.indicated;
@@ -230,7 +230,9 @@ bool simulation_choose(int id) {
     sim.player_vote=id; sim.stage=1; message(52); report("Seu voto: %s",game_get_state()->participants[id].name); return true;
 }
 bool simulation_profile(int ball) {
-    if(sim.screen!=SIM_PROFILE || sim.stage!=0 || ball<0 || ball>=12) return false;
+    if(!initialized || sim.screen!=SIM_PROFILE || sim.stage!=0 || ball<0 || ball>=12 ||
+       sim.player<0 || sim.player>=GAME_MAX_PARTICIPANTS ||
+       !game_is_participant_active(sim.player)) return false;
     sim.ball[sim.player]=ball; sim.trait[sim.player]=ball; sim.stage=1; message(90+ball);
     report("Perfil: %s - %s",game_get_state()->participants[sim.player].name,sim.message); return true;
 }
@@ -383,6 +385,25 @@ void simulation_load(FILE *fp) {
     bool ok=fread(&magic,4,1,fp)==1 && magic==0x53494d33 && fread(&size,4,1,fp)==1 && size==sizeof sim &&
         fread(&restored,sizeof restored,1,fp)==1 && fread(&rel,sizeof rel,1,fp)==1;
     if(ok && restored.screen>=0 && restored.screen<SIM_SCREEN_COUNT && restored.player>=0 && restored.player<12) {
+        /* Slots/percentuais fora da faixa (save corrompido) nao podem
+         * virar indice de participants[] depois: saneia antes de aplicar. */
+        int *slots[]={&restored.leader,&restored.indicated,&restored.group,
+                      &restored.eliminated,&restored.winner,&restored.player_vote};
+        for(unsigned s=0;s<sizeof slots/sizeof *slots;s++)
+            if(*slots[s]<-1 || *slots[s]>=GAME_MAX_PARTICIPANTS) *slots[s]=-1;
+        if(restored.selected<0 || restored.selected>=GAME_MAX_PARTICIPANTS)
+            restored.selected=restored.player;
+        if(restored.week<1) restored.week=1;
+        if(restored.stage<0) restored.stage=0;
+        if(restored.stage>2) restored.stage=2;
+        for(int i=0;i<16;i++) {
+            if(restored.percent[i]<0) restored.percent[i]=0;
+            if(restored.percent[i]>100) restored.percent[i]=100;
+            if(restored.trait[i]<0 || restored.trait[i]>=12) restored.trait[i]=i%12;
+            if(restored.ball[i]<0 || restored.ball[i]>=12) restored.ball[i]=i%12;
+            if(restored.ballots[i]<0) restored.ballots[i]=0;
+            if(restored.ranking[i]<0 || restored.ranking[i]>16) restored.ranking[i]=0;
+        }
         if(restored.table_food < -1 || restored.table_food >= GAME_MAX_PARTICIPANTS)
             restored.table_food=-1;
         sim=restored; *relations_get_state()=rel;

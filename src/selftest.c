@@ -43,6 +43,7 @@
 #include "ppm_render.h"
 #include "house_objects.h"
 #include "house_input.h"
+#include "sound.h"
 #include "house_objects.h"
 #include "input.h"
 #include "window.h"
@@ -1728,6 +1729,38 @@ int selftest_run(void) {
           paredao_screen_render(); paredao_screen_key(1073741903);
           g30->voting.nominee_count = saved_n; g30->voting.nominees[0] = saved_nom;
           test_assert(1, "frente30: paredao render com indicados invalidos nao quebra"); }
+        { FILE *fp31 = fopen("/tmp/bbb-f31-trunc.sav", "wb");
+          unsigned magic31 = SAVE_MAGIC;
+          if (fp31) { fwrite(&magic31, 4, 1, fp31); fclose(fp31); }
+          test_assert(fp31 && Save_Validate("/tmp/bbb-f31-trunc.sav") == 0 &&
+                      Save_Validate(NULL) == 0,
+                      "frente31: save truncado (so magic) nao valida");
+          remove("/tmp/bbb-f31-trunc.sav"); }
+        { int count31 = game_get_state()->participant_count;
+          int ok31 = Save_Save("/tmp/bbb-f31-ext.sav") == 1 &&
+                     truncate("/tmp/bbb-f31-ext.sav", (off_t)SAVE_FIXED_SIZE) == 0;
+          FILE *fp31 = ok31 ? fopen("/tmp/bbb-f31-ext.sav", "ab") : NULL;
+          if (fp31) { unsigned ext31[2] = {0x45585431u, 14u};
+                      unsigned char rec31[128] = {0};
+                      fwrite(ext31, 4, 2, fp31); fwrite(rec31, 1, sizeof rec31, fp31);
+                      fclose(fp31); }
+          test_assert(ok31 && fp31 && count31 <= 12 &&
+                      Save_Load("/tmp/bbb-f31-ext.sav") == 0 &&
+                      game_get_state()->participant_count == count31,
+                      "frente31: extensao divergente do global nao carrega");
+          remove("/tmp/bbb-f31-ext.sav"); }
+        { int init31 = sound_init();
+          sound_set_master_volume(9999); sound_set_master_volume(-5);
+          test_assert(init31 && sound_load_effect(1, NULL, 100) == -1 &&
+                      sound_load_effect(1, "x", 0) == -1 &&
+                      sound_load_music(NULL) == -1,
+                      "frente31: sound recusa NULL/size zero e clampa volume");
+          sound_shutdown(); }
+        { simulation_shutdown();
+          test_assert(!simulation_eligible(0) && !simulation_choose(0) &&
+                      !simulation_profile(3) && !simulation_eat_table(0) &&
+                      !simulation_steal_table(0),
+                      "frente31: simulation apos shutdown recusa acoes"); }
     }
 
     /* 18. Cleanup */
