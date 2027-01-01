@@ -282,6 +282,15 @@ int selftest_run(void) {
                     "save: MakeFilename usa formato original e magic em +0x100");
         test_assert(Save_Validate("/tmp/nao-existe-bbb.sav") == 0,
                     "save: Validate rejeita arquivo inexistente");
+        const char *trunc = "/tmp/bbb-truncado.sav";
+        FILE *tf = fopen(trunc, "wb");
+        uint8_t only_magic[4];
+        le32_write(only_magic, SAVE_MAGIC);
+        int tw = tf && fwrite(only_magic, 4, 1, tf) == 1;
+        if (tf) fclose(tf);
+        test_assert(tw && Save_Load(trunc) == 0,
+                    "save: Load rejeita arquivo truncado");
+        remove(trunc);
     }
     {
         /* Save_Read/WriteBlockA/B (00421bc0/00421c60) e ShortInt (00421d20):

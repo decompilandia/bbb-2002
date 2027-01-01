@@ -29,3 +29,10 @@ Divergência vira item de correção, não opinião.
 
 ## Inferências abertas (preencher conforme surgirem)
 - Frente 11 (diário/confessionário): `DIARY_CAPACITY=128` e `DIARY_TEXT_MAX=160` sem constante no DAT/decomp; validação `day>=0` e `hour` em `0..23` (hora derivada do relógio `(tempo/10+6)%24` e STRING 464); gravação de entrada ao concluir ação 413 (STRING 413) e formato texto de `diary_dump`. Não existe prosa de diário no DAT `[STRINGS]` (313 IDs, 0..470) nem tela original de diário.
+- Frente 8 (save): campos de `GameState` mapeados nos offsets 0..48 dos 136
+  bytes de global state e campos de `Participant` na área opaca (+64) do
+  registro de agente de 503 bytes; sem prova do significado dos campos originais.
+- Frente 8 (save): extensão `EXT1` após os 6710 bytes fixos para participantes
+  13..16 e blob `simulation_save` anexado ao final (original tem 12 slots e não
+  tem esses dados).
+
