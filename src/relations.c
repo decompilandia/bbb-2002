@@ -16,11 +16,12 @@ static int relations_clamp(int value, int min_value, int max_value) {
 
 static void relations_try_form_alliance(int a, int b) {
     if (a == b || !relations_valid_id(a) || !relations_valid_id(b)) return;
-    if (g_relations.affinity[a][b] >= RELATIONS_ALLIANCE_THRESHOLD &&
-        g_relations.affinity[b][a] >= RELATIONS_ALLIANCE_THRESHOLD) {
-        g_relations.allied[a][b] = true;
-        g_relations.allied[b][a] = true;
-    }
+    /* Frente 20: alianca e reavaliada nos dois sentidos; se a
+     * afinidade de qualquer lado cai abaixo do limiar, dissolve. */
+    bool allied = g_relations.affinity[a][b] >= RELATIONS_ALLIANCE_THRESHOLD &&
+                  g_relations.affinity[b][a] >= RELATIONS_ALLIANCE_THRESHOLD;
+    g_relations.allied[a][b] = allied;
+    g_relations.allied[b][a] = allied;
 }
 
 bool relations_init(void) {

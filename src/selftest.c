@@ -1490,6 +1490,28 @@ int selftest_run(void) {
                     "frente19: retrato do hud limitado aos 12 rostos");
     }
 
+    /* Frente 20: party_end limpa convidados; alianca dissolve
+     * quando a afinidade cai abaixo do limiar. */
+    {
+        int party_ok = party_init() && party_start(9, 0) &&
+                       party_add_guest(3) && party_guest_count() == 1;
+        party_end();
+        party_ok = party_ok && !party_is_active() &&
+                   party_guest_count() == 0 && !party_has_guest(3) &&
+                   party_get_day() == -1 && party_get_theme() == -1;
+        party_shutdown();
+        test_assert(party_ok, "frente20: party_end limpa convidados/dia/tema");
+        relations_reset();
+        relations_set_affinity(0, 1, 80);
+        relations_set_affinity(1, 0, 80);
+        int allied = relations_are_allied(0, 1);
+        relations_add_affinity(0, 1, -60);
+        test_assert(allied && !relations_are_allied(0, 1) &&
+                    !relations_are_allied(1, 0),
+                    "frente20: alianca dissolve com afinidade baixa");
+        relations_reset();
+    }
+
     /* 18. Cleanup */
     fsm_shutdown();
     game_shutdown();

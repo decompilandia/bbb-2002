@@ -60,7 +60,13 @@ void party_end(void) {
     if (!s_initialized || !s_active) {
         return;
     }
+    /* Frente 20: encerrar limpa convidados/dia/tema; sem isso
+     * party_guest_count/has_guest vazavam a festa anterior. */
     s_active = false;
+    s_day = -1;
+    s_theme = -1;
+    s_guest_count = 0;
+    memset(s_guests, 0, sizeof(s_guests));
 }
 
 bool party_is_active(void) {
@@ -108,14 +114,14 @@ bool party_add_guest(int participant_id) {
 }
 
 int party_guest_count(void) {
-    if (!s_initialized) {
+    if (!s_initialized || !s_active) {
         return 0;
     }
     return s_guest_count;
 }
 
 bool party_has_guest(int participant_id) {
-    if (!s_initialized || participant_id < 0) {
+    if (!s_initialized || !s_active || participant_id < 0) {
         return false;
     }
     for (int i = 0; i < s_guest_count; ++i) {
