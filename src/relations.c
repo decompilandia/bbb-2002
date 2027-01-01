@@ -52,14 +52,14 @@ int relations_get_affinity(int a, int b) {
 }
 
 void relations_set_affinity(int a, int b, int value) {
-    if (!relations_valid_id(a) || !relations_valid_id(b)) return;
+    if (!relations_valid_id(a) || !relations_valid_id(b) || a == b) return;
     g_relations.affinity[a][b] =
         (int8_t)relations_clamp(value, RELATIONS_MIN_AFFINITY, RELATIONS_MAX_AFFINITY);
     relations_try_form_alliance(a, b);
 }
 
 void relations_add_affinity(int a, int b, int delta) {
-    if (!relations_valid_id(a) || !relations_valid_id(b)) return;
+    if (!relations_valid_id(a) || !relations_valid_id(b) || a == b) return;
     int value = g_relations.affinity[a][b] + delta;
     g_relations.affinity[a][b] =
         (int8_t)relations_clamp(value, RELATIONS_MIN_AFFINITY, RELATIONS_MAX_AFFINITY);
@@ -75,6 +75,7 @@ void relations_conversation(int a, int b, int amount) {
 
 int relations_vote_paredao(int voter, const int *nominees, int count) {
     if (!relations_valid_id(voter) || nominees == NULL || count <= 0) return -1;
+    if (count > RELATIONS_MAX_PARTICIPANTS) count = RELATIONS_MAX_PARTICIPANTS;
 
     int chosen = -1;
     int chosen_affinity = 0;
@@ -121,7 +122,7 @@ bool relations_are_allied(int a, int b) {
 }
 
 void relations_break_alliance(int a, int b) {
-    if (!relations_valid_id(a) || !relations_valid_id(b)) return;
+    if (!relations_valid_id(a) || !relations_valid_id(b) || a == b) return;
     g_relations.allied[a][b] = false;
     g_relations.allied[b][a] = false;
 }

@@ -111,10 +111,11 @@ static bool load_strings(void)
         uint32_t len = le32(rec + 8);
         if (id >= TALK_MAX_STRINGS || (uint64_t)off + len > blob_size)
             continue;
-        if (!g_strings[id])
+        if (!g_strings[id]) {
             g_strings[id] = to_utf8(blob + off, len);
-        if (g_strings[id])
-            g_string_count++;
+            if (g_strings[id])
+                g_string_count++;
+        }
     }
     free(buf);
     return true;
@@ -240,7 +241,7 @@ int talk_pick_group(void)
 
 int talk_select_frame_at(int group, int frame_offset)
 {
-    if (group < 0 || (uint32_t)group >= g_group_count)
+    if (group < 0 || (uint32_t)group >= g_group_count || frame_offset < 0)
         return -1;
     const TalkGroup *g = &g_groups[group];
     if (!g->frame_count)

@@ -5,6 +5,7 @@
 #include "bigfone.h"
 #include "angel.h"
 
+#include <math.h>
 #include <string.h>
 
 #define DAY_SECONDS 240.0f
@@ -55,6 +56,9 @@ static void trigger_scheduled(DayPhase phase)
     }
 
     int day = (gs->current_day > 0) ? gs->current_day : 1;
+    int limit = gs->participant_count;
+    if (limit < 0) limit = 0;
+    if (limit > GAME_MAX_PARTICIPANTS) limit = GAME_MAX_PARTICIPANTS;
 
     if (!triggered[DAYCYCLE_EVENT_LEADER_CHALLENGE] &&
         ((day == 1 && phase == DAY_PHASE_AFTERNOON) ||
@@ -90,7 +94,7 @@ static void trigger_scheduled(DayPhase phase)
         dow == 6 && phase == DAY_PHASE_NIGHT) {
         triggered[DAYCYCLE_EVENT_FESTA] = true;
         if (party_start(day, 0)) {
-            for (int i = 0; i < gs->participant_count; i++) {
+            for (int i = 0; i < limit; i++) {
                 if (game_is_participant_active(i)) {
                     party_add_guest(i);
                 }
@@ -112,7 +116,7 @@ static void trigger_scheduled(DayPhase phase)
         triggered[DAYCYCLE_EVENT_ANGEL] = true;
         int alive[GAME_MAX_PARTICIPANTS];
         int count = 0;
-        for (int i = 0; i < gs->participant_count; i++) {
+        for (int i = 0; i < limit; i++) {
             if (game_is_participant_active(i)) {
                 alive[count++] = i;
             }
@@ -199,6 +203,7 @@ void daycycle_restore(void)
 
 void daycycle_update(float dt)
 {
+    if (!isfinite(dt)) return;
     if (dt <= 0.0f) {
         GameState *gs = game_get_state();
         if (gs) {
@@ -324,7 +329,9 @@ void daycycle_emit(DaycycleEvent event)
 DayPhase daycycle_get_phase(void)
 {
     GameState *gs = game_get_state();
-    return (gs) ? gs->current_phase : DAY_PHASE_MORNING;
+    if (!gs) return DAY_PHASE_MORNING;
+    DayPhase p = gs->current_phase;
+    return (p >= DAY_PHASE_MORNING && p <= DAY_PHASE_NIGHT) ? p : DAY_PHASE_MORNING;
 }
 
 int daycycle_get_day(void)

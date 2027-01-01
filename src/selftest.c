@@ -1654,6 +1654,26 @@ int selftest_run(void) {
         test_assert(house_input_action_label(999) != NULL &&
                     house_input_action_label(-1) != NULL,
                     "frente26: house_input label fora da faixa nao deref NULL");
+        { relations_reset();
+          int diag = relations_get_affinity(3, 3);
+          relations_set_affinity(3, 3, 90);
+          relations_add_affinity(3, 3, 90);
+          const int noms[12] = {1,2,3,4,5,6,7,8,9,10,11,0};
+          relations_set_affinity(0, 1, -100);
+          test_assert(relations_get_affinity(3, 3) == diag &&
+                      relations_vote_paredao(0, noms, 100) == 1,
+                      "frente27: relations recusa auto-relacao e count exagerado"); }
+        { float t0 = daycycle_get_time();
+          daycycle_update(NAN); daycycle_update(INFINITY);
+          GameState *gs27 = game_get_state();
+          DayPhase saved_phase = gs27 ? gs27->current_phase : DAY_PHASE_MORNING;
+          if (gs27) gs27->current_phase = (DayPhase)999;
+          bool phase_ok = daycycle_get_phase() == DAY_PHASE_MORNING;
+          if (gs27) gs27->current_phase = saved_phase;
+          test_assert(daycycle_get_time() == t0 && phase_ok,
+                      "frente27: daycycle ignora dt nao finito e fase invalida"); }
+        test_assert(talk_select_frame_at(0, -1) == -1,
+                    "frente27: talk recusa frame_offset negativo");
     }
 
     /* 18. Cleanup */
