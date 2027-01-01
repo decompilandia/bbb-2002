@@ -45,6 +45,11 @@ int simulation_group(void);
 bool simulation_final(void);
 int simulation_position(int id);
 int simulation_leader(void);
+/* Variantes da Prova do Lider (STRINGS 198-219), rodizio por semana
+ * (inferencia: sem tabela de rodizio no decomp). detail = -1 sem detalhe. */
+int simulation_prova_variant(void);
+int simulation_prova_result_id(void);
+int simulation_prova_detail_id(void);
 int simulation_eliminated(void);
 int simulation_winner(void);
 int simulation_week(void);

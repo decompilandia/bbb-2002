@@ -74,8 +74,9 @@ static void open_envelope(void) {
     unsigned draw = sim.seed*1664525u + (unsigned)sim.week*1013904223u;
     sim.leader = alive[(draw >> 8) % (unsigned)count];
     sim.stage = 2; message(33);
-    report("%s %s - %s", sim.message, game_get_state()->participants[sim.leader].name,
-           menu_get_string(102+sim.ball[sim.leader]));
+    report("%s %s - %s %s", sim.message, game_get_state()->participants[sim.leader].name,
+           menu_get_string(simulation_prova_result_id()),
+           simulation_prova_detail_id() >= 0 ? menu_get_string(simulation_prova_detail_id()) : "");
 }
 static void start_public(void) {
     GameState *g = game_get_state();
@@ -333,6 +334,26 @@ int simulation_group(void) { return sim.group; }
 bool simulation_final(void) { return sim.final; }
 int simulation_position(int id) { return id>=0 && id<16 ? sim.ranking[id] : 0; }
 int simulation_leader(void) { return sim.leader; }
+/* 9 formas de resultado em STRINGS 198-219: traco, bola, personagem, carta,
+ * dados menor, dados maior, balao, xadrez (Rei), bau, concha sao 10 textos;
+ * dados menor/maior alternam na mesma variante. Rodizio por semana. */
+int simulation_prova_variant(void) { return (sim.week > 0 ? sim.week - 1 : 0) % 9; }
+int simulation_prova_result_id(void) {
+    static const int ids[9] = {198, 199, 200, 201, 214, 216, 217, 218, 219};
+    int v = simulation_prova_variant();
+    if (v == 4 && (sim.week % 2 == 0)) return 215; /* dados: maior nas semanas pares */
+    return ids[v];
+}
+int simulation_prova_detail_id(void) {
+    int ball = sim.leader >= 0 ? sim.ball[sim.leader] % 12 : 0;
+    switch (simulation_prova_variant()) {
+    case 0: return 90 + ball;   /* traco de perfil 90-101 */
+    case 1: return 102 + ball;  /* bola 102-113 */
+    case 2: return 114 + ball;  /* personagem 114-125 */
+    case 3: return 202 + ball;  /* carta As..Dama 202-213 */
+    default: return -1;         /* dados/balao/xadrez/bau/concha: frase completa */
+    }
+}
 int simulation_eliminated(void) { return sim.eliminated; }
 int simulation_week(void) { return sim.week; }
 int simulation_winner(void) {

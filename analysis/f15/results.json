@@ -1,0 +1,114 @@
+[
+ {
+  "provider": "nemotron",
+  "slug": "prova-variantes",
+  "seconds": 127.7,
+  "chars": 18449,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "voto-publico-formula",
+  "seconds": 18.8,
+  "chars": 4428,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "genero-roster",
+  "seconds": 44.0,
+  "chars": 4219,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "android-build",
+  "seconds": 19.0,
+  "chars": 5500,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "audio-completude",
+  "seconds": 29.4,
+  "chars": 7254,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "animacoes-acao",
+  "seconds": 24.0,
+  "chars": 5739,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "save-continuar-janela",
+  "seconds": 31.4,
+  "chars": 7044,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "no-limite-plano",
+  "seconds": 38.6,
+  "chars": 5346,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "strings-orfas",
+  "seconds": 17.8,
+  "chars": 762,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "hud-niveis",
+  "seconds": 53.6,
+  "chars": 3098,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "piscina-nadar",
+  "seconds": 40.7,
+  "chars": 3722,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "apaixonado-brigados",
+  "seconds": 79.7,
+  "chars": 5317,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "window-check-indice",
+  "seconds": 23.7,
+  "chars": 2763,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "creditos-rolagem",
+  "seconds": 65.6,
+  "chars": 6973,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "prova-envelope-clique",
+  "seconds": 87.0,
+  "chars": 9059,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "final-ranking",
+  "seconds": 57.9,
+  "chars": 4383,
+  "error": null
+ }
+]

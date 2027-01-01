@@ -38,7 +38,7 @@ static void contestants(bool selection) {
         if(!selection) {
             char label[64];
             label[0]='\0';
-            if(!active) snprintf(label,sizeof label,"%s",menu_get_string(453));
+            if(!active) snprintf(label,sizeof label,menu_get_string(roster_eliminated_string_id(i)),"");
             else if(i==simulation_leader()) snprintf(label,sizeof label,menu_get_string(450),"");
             else if(i==simulation_indicated()) snprintf(label,sizeof label,menu_get_string(451),"");
             char votes[40];
@@ -99,8 +99,9 @@ void paredao_screen_render(void) {
         } else {
             int id=simulation_leader(); artwork_portrait(id,266,135,108,108);
             center(g->participants[id].name,261,0xff6a,2);
-            center(menu_get_string(199),307,0xffff,1);
-            center(menu_get_string(102+simulation_ball(id)),329,0xff6a,1);
+            center(menu_get_string(simulation_prova_result_id()),307,0xffff,1);
+            if(simulation_prova_detail_id()>=0)
+                center(menu_get_string(simulation_prova_detail_id()),329,0xff6a,1);
             button(70);
         }
     } else if(s==SIM_PAREDAO || s==SIM_RESULT || s==SIM_WINNER) {
@@ -117,7 +118,7 @@ void paredao_screen_render(void) {
                 font_draw_text(line,x+12,273,0xff6a,1);
                 window_draw_rect(x+12,295,150*simulation_percent(id)/100,10,0xff6a);
                 if(s!=SIM_WINNER && id==simulation_eliminated()) {
-                    snprintf(line,sizeof line,"%s",menu_get_string(453));
+                    snprintf(line,sizeof line,menu_get_string(roster_eliminated_string_id(id)),"");
                     font_draw_text(line,x+12,327,0xffff,1);
                 }
             }

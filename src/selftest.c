@@ -1356,6 +1356,19 @@ int selftest_run(void) {
         test_assert(audit_run(false) == 0 &&
                     strstr(audit_report(), "13 telas") != NULL,
                     "auditoria: 13 telas sem divergencia de STRINGS/sprites/creditos");
+        /* Frente 15: genero do roster real e variantes da prova 198-219. */
+        test_assert(!roster_is_female(0) && !roster_is_female(5) &&
+                    roster_is_female(6) && roster_is_female(11) &&
+                    roster_eliminated_string_id(0) == 453 &&
+                    roster_eliminated_string_id(11) == 454 &&
+                    roster_in_love_string_id(0) == 455 &&
+                    roster_in_love_string_id(11) == 456,
+                    "frente15: genero pelos nomes do roster destrava 453/454 e 455/456");
+        test_assert(simulation_prova_variant() >= 0 && simulation_prova_variant() < 9 &&
+                    simulation_prova_result_id() >= 198 && simulation_prova_result_id() <= 219 &&
+                    (simulation_prova_detail_id() == -1 ||
+                     (simulation_prova_detail_id() >= 90 && simulation_prova_detail_id() <= 213)),
+                    "frente15: variante da prova usa STRINGS 198-219 com detalhe valido");
         bug_selftest_run(test_assert);
         credits_shutdown();
         dat_shutdown();
