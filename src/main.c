@@ -428,8 +428,15 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    printf("[JANELA] criada, driver de video: %s\n", SDL_GetCurrentVideoDriver());
+    fflush(stdout);
+    SDL_RaiseWindow(g_window);
     g_renderer = SDL_CreateRenderer(g_window, -1,
                                      SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!g_renderer) {
+        fprintf(stderr, "[JANELA] renderer acelerado falhou (%s), tentando software\n", SDL_GetError());
+        g_renderer = SDL_CreateRenderer(g_window, -1, SDL_RENDERER_SOFTWARE);
+    }
     if (!g_renderer) {
         fprintf(stderr, "SDL_CreateRenderer failed: %s\n", SDL_GetError());
         SDL_DestroyWindow(g_window);
