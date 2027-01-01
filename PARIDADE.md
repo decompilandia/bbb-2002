@@ -1,0 +1,31 @@
+# Paridade sem oráculo — como garantir
+
+O original não roda nesta VM (Wine instalado, mas sandbox bloqueia syscall).
+Paridade se garante por evidência + testes automáticos, não por olho humano
+em cada coisinha.
+
+## Fontes de verdade (em ordem)
+1. **Decomp** (decomp/clean + analysis/): comportamento, números, offsets.
+2. **Strings originais** (extracted/strings.txt, 313): textos e fluxo.
+3. **DATs**: sprites, TYPES (atributos), TALK, MAPS/TERRAIN/MOVE, FONT.
+4. **Manual HTML local**: regras declaradas.
+5. Inferência: só marcada (inferência) e listada aqui embaixo.
+
+## Regras automáticas
+- Nenhum texto de tela fora da tabela de strings (grep no CI local:
+  literais em português em src/ que não estejam em original_strings.h
+  são suspeitos e revisados).
+- Nenhum sprite desenhado por código onde existe sprite no DAT.
+- Números de gameplay (dias, votos, atributos) citam a fonte no código.
+- Selftest cobre: ciclo semanal, votos, eliminação, colisão, save/load,
+  TALK, eventos. Cada frente nova adiciona teste.
+- Screenshot de cada tela gerado e olhado antes de entregar a frente.
+
+## Auditoria de fidelidade (frente 14)
+Varredura tela a tela: menu, escolha, perfil, casa, HUD, prova, votos,
+público, final, ajuda, créditos, opções. Para cada tela: textos conferem
+com IDs, sprites conferem com índices, comportamento confere com decomp.
+Divergência vira item de correção, não opinião.
+
+## Inferências abertas (preencher conforme surgirem)
+- (nenhuma registrada ainda — agentes devem registrar aqui)
