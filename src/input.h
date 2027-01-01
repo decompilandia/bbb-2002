@@ -154,6 +154,27 @@ void input_get_mouse_pos(int *x, int *y);
 /* Get touch position by finger ID (returns false if not active) */
 bool input_get_touch_pos(int finger_id, int *x, int *y);
 
+/* Frente 13: SDL_FINGER* entrega coordenadas normalizadas 0..1; converter
+ * para pixels da janela com arredondamento e clamp em [0, w-1] x [0, h-1]. */
+void input_touch_coords_from_normalized(float nx, float ny,
+                                        int width, int height,
+                                        int32_t *x, int32_t *y);
+
+/* Frente 13: mapeia keycode SDL2 (SDLK_*) para KeyCode; SDLK_AC_BACK (270,
+ * botao voltar do Android) vira KEY_ESCAPE (inferencia). */
+KeyCode input_keycode_from_sdl(int32_t sdl_key);
+
+/* Frente 13: emular mouse pelo dedo primario no Android. Padrao: true em
+ * __ANDROID__, false nos demais builds (inferencia). */
+void input_set_touch_emulates_mouse(bool enabled);
+bool input_get_touch_emulates_mouse(void);
+
+/* Frente 13: processa toque ja em pixels (usado pelo pump SDL e por testes).
+ * O dedo primario gera MOUSE_DOWN/MOVE/UP quando input_touch_emulates_mouse(). */
+void input_touch_down(int32_t finger_id, int32_t x, int32_t y);
+void input_touch_move(int32_t finger_id, int32_t x, int32_t y);
+void input_touch_up(int32_t finger_id, int32_t x, int32_t y);
+
 /* Clear all pending events */
 void input_clear_queue(void);
 

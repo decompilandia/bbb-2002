@@ -27,6 +27,7 @@ set(LIB_SOURCES
     src/game.c
     src/graph.c
     src/interf.c
+    src/input.c
     src/menu.c
     src/needs.c
     src/object.c
@@ -42,6 +43,7 @@ set(LIB_HEADERS
     src/game.h
     src/graph.h
     src/interf.h
+    src/input.h
     src/menu.h
     src/needs.h
     src/object.h

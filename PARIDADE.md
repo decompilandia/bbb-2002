@@ -35,5 +35,5 @@ Divergência vira item de correção, não opinião.
 - Frente 8 (save): extensão `EXT1` após os 6710 bytes fixos para participantes
   13..16 e blob `simulation_save` anexado ao final (original tem 12 slots e não
   tem esses dados).
-
+- Frente 13 (input/touch Android): dedo primário emulando mouse (ligado por padrão só em `__ANDROID__`), `SDLK_AC_BACK=270` → `KEY_ESCAPE` e fallback de conversão 640x480 quando não há janela SDL. Evidência do controle por mouse: `PeekMessageA` em `decomp/filtered/clean-08.c:351`, `GetCursorPos` em `clean-34.c:754`, cursor `DAT_00449588` em `analysis/func-FUN_00413b10.md`. AndroidManifest/build.gradle e integração no `main.c` ficaram pendentes (ver `analysis/fidelidade-input-f13.md`).
 - Frente 12 (PortMaster): estrutura de pacote (`BBB 2002.sh` + pasta `bbb2002/`) segue layout de launcher PortMaster, não o executável original (Windows, EXE único); os SHA-256 dos três DATs são identidade dos arquivos extraídos, não constantes do decomp.

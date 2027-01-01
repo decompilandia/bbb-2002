@@ -19,6 +19,7 @@ LOCAL_SRC_FILES := \
     src/game.c \
     src/graph.c \
     src/interf.c \
+    src/input.c \
     src/menu.c \
     src/needs.c \
     src/object.c \

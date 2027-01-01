@@ -31,6 +31,7 @@
 #include "hud.h"
 #include "house_input.h"
 #include "house_objects.h"
+#include "input.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -1143,6 +1144,155 @@ int selftest_run(void) {
                     strstr(script, "--selftest") &&
                     strstr(script, "gptokeyb"),
                     "portmaster: launcher executavel valida DAT e suporta headless");
+    }
+
+    /* 20. Frente 13: input/touch Android (analysis/next2-f13-android.md).
+     * Evidencia do original: UI controlada por mouse (PeekMessageA em
+     * decomp/filtered/clean-08.c, GetCursorPos em clean-34.c, cursor
+     * g_mouseCursor em analysis/func-FUN_00413b10.md). Inferencias marcadas:
+     * dedo primario emula mouse, SDLK_AC_BACK (270) -> KEY_ESCAPE e emulacao
+     * ligada por padrao so em __ANDROID__. */
+    {
+        InputEvent ev;
+        int tx = -1, ty = -1;
+        test_assert(input_init() && input_get_queue_count() == 0 &&
+                    !input_get_touch_pos(0, &tx, &ty) &&
+                    !input_is_mouse_down(MOUSE_BUTTON_LEFT) &&
+                    !input_get_touch_emulates_mouse(),
+                    "input: init limpa fila/toque/mouse e emulacao off no desktop");
+        input_touch_coords_from_normalized(0.5f, 0.25f, 640, 480, &tx, &ty);
+        test_assert(tx == 320 && ty == 120,
+                    "input: 0.5/0.25 em janela 640x480 vira 320/120");
+        input_touch_coords_from_normalized(0.501f, 0.5f, 640, 480, &tx, &ty);
+        test_assert(tx == 321 && ty == 240,
+                    "input: lroundf arredonda (nao trunca como o cast antigo)");
+        input_touch_coords_from_normalized(1.0f, 1.0f, 640, 480, &tx, &ty);
+        test_assert(tx == 639 && ty == 479,
+                    "input: 1.0 satura no ultimo pixel");
+        input_touch_coords_from_normalized(-0.5f, 2.0f, 640, 480, &tx, &ty);
+        test_assert(tx == 0 && ty == 479, "input: fora de 0..1 sofre clamp");
+        input_touch_coords_from_normalized(0.5f, 0.5f, 0, 0, &tx, &ty);
+        test_assert(tx == 320 && ty == 240,
+                    "input: sem janela cai no framebuffer original 640x480");
+
+        input_touch_down(3, 100, 50);
+        test_assert(input_poll_event(&ev) && ev.type == INPUT_EVENT_TOUCH_DOWN &&
+                    ev.data.touch_event.finger_id == 3 &&
+                    ev.data.touch_event.x == 100 &&
+                    ev.data.touch_event.y == 50 &&
+                    input_get_touch_pos(3, &tx, &ty) &&
+                    tx == 100 && ty == 50 &&
+                    input_get_queue_count() == 0,
+                    "input: TOUCH_DOWN rastreia dedo e preserva coordenadas");
+        input_touch_move(3, 180, 90);
+        test_assert(input_poll_event(&ev) && ev.type == INPUT_EVENT_TOUCH_MOVE &&
+                    ev.data.touch_event.x == 180 &&
+                    ev.data.touch_event.y == 90 &&
+                    input_get_touch_pos(3, &tx, &ty) &&
+                    tx == 180 && ty == 90,
+                    "input: TOUCH_MOVE atualiza posicao do dedo");
+        input_touch_up(3, 180, 90);
+        test_assert(input_poll_event(&ev) && ev.type == INPUT_EVENT_TOUCH_UP &&
+                    !input_get_touch_pos(3, &tx, &ty),
+                    "input: TOUCH_UP limpa o dedo");
+
+        input_init();
+        input_touch_down(7, 10, 10);
+        input_touch_down(7, 20, 20);
+        test_assert(input_get_touch_pos(7, &tx, &ty) && tx == 20 && ty == 20,
+                    "input: mesmo finger reutiliza o slot");
+        input_init();
+        for (int32_t f = 0; f < 12; f++) input_touch_down(f, f, f);
+        {
+            int tracked = 0;
+            for (int32_t f = 0; f < 12; f++)
+                if (input_get_touch_pos(f, &tx, &ty)) tracked++;
+            test_assert(tracked == 10, "input: respeita o maximo de 10 toques");
+        }
+
+        input_init();
+        for (int i = 0; i < 200; i++) {
+            memset(&ev, 0, sizeof(ev));
+            ev.type = INPUT_EVENT_KEY_DOWN;
+            ev.data.key_event.key = KEY_SPACE;
+            input_post_event(&ev);
+        }
+        test_assert(input_get_queue_count() == INPUT_QUEUE_SIZE - 1,
+                    "input: fila cheia descarta sem estourar");
+        input_clear_queue();
+        test_assert(input_get_queue_count() == 0 && !input_poll_event(&ev),
+                    "input: clear limpa eventos pendentes");
+
+        input_init();
+        input_set_touch_emulates_mouse(true);
+        test_assert(input_get_touch_emulates_mouse(),
+                    "input: setter de emulacao toque->mouse");
+        input_touch_down(2, 200, 150);
+        {
+            InputEvent t, m;
+            int ok = input_get_queue_count() == 2 &&
+                     input_poll_event(&t) && t.type == INPUT_EVENT_TOUCH_DOWN &&
+                     t.data.touch_event.x == 200 &&
+                     t.data.touch_event.y == 150 &&
+                     input_poll_event(&m) && m.type == INPUT_EVENT_MOUSE_DOWN &&
+                     m.data.mouse_event.x == 200 &&
+                     m.data.mouse_event.y == 150 &&
+                     m.data.mouse_event.button == MOUSE_BUTTON_LEFT;
+            input_get_mouse_pos(&tx, &ty);
+            test_assert(ok && input_is_mouse_down(MOUSE_BUTTON_LEFT) &&
+                        tx == 200 && ty == 150,
+                        "input: dedo primario emite MOUSE_DOWN e atualiza mouse");
+        }
+        input_touch_down(4, 300, 260);
+        input_clear_queue();
+        input_touch_move(4, 320, 280);
+        test_assert(input_poll_event(&ev) && ev.type == INPUT_EVENT_TOUCH_MOVE &&
+                    !input_poll_event(&ev) &&
+                    input_get_touch_pos(4, &tx, &ty) && tx == 320 && ty == 280,
+                    "input: dedo secundario nao vira mouse");
+        input_touch_move(2, 210, 160);
+        {
+            InputEvent t, m;
+            int ok = input_poll_event(&t) && t.type == INPUT_EVENT_TOUCH_MOVE &&
+                     input_poll_event(&m) && m.type == INPUT_EVENT_MOUSE_MOVE &&
+                     m.data.mouse_event.x == 210 &&
+                     m.data.mouse_event.y == 160;
+            input_get_mouse_pos(&tx, &ty);
+            test_assert(ok && tx == 210 && ty == 160,
+                        "input: movimento do primario emite MOUSE_MOVE");
+        }
+        input_touch_up(2, 220, 170);
+        {
+            InputEvent t, m;
+            int ok = input_poll_event(&t) && t.type == INPUT_EVENT_TOUCH_UP &&
+                     input_poll_event(&m) && m.type == INPUT_EVENT_MOUSE_UP &&
+                     m.data.mouse_event.x == 220 &&
+                     m.data.mouse_event.y == 170 &&
+                     m.data.mouse_event.button == MOUSE_BUTTON_LEFT;
+            test_assert(ok && !input_is_mouse_down(MOUSE_BUTTON_LEFT) &&
+                        !input_get_touch_pos(2, &tx, &ty) &&
+                        input_get_touch_pos(4, &tx, &ty),
+                        "input: soltar primario emite MOUSE_UP e preserva secundario");
+        }
+        input_clear_queue();
+        input_touch_move(4, 330, 290);
+        test_assert(input_poll_event(&ev) && ev.type == INPUT_EVENT_TOUCH_MOVE &&
+                    !input_poll_event(&ev),
+                    "input: secundario nao e promovido a primario");
+        input_touch_up(4, 330, 290);
+        input_clear_queue();
+
+        test_assert(input_keycode_from_sdl(270) == KEY_ESCAPE &&
+                    input_keycode_from_sdl(27) == KEY_ESCAPE &&
+                    input_keycode_from_sdl('a') == KEY_A &&
+                    input_keycode_from_sdl('A') == KEY_A &&
+                    input_keycode_from_sdl('7') == KEY_7 &&
+                    input_keycode_from_sdl(1073741906) == KEY_UP &&
+                    input_keycode_from_sdl(1073741893) == KEY_F12 &&
+                    input_keycode_from_sdl(999) == KEY_UNKNOWN,
+                    "input: SDLK_AC_BACK (270) mapeia para KEY_ESCAPE");
+        input_set_touch_emulates_mouse(false);
+        input_shutdown();
     }
 
     /* 18. Cleanup */

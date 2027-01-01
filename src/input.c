@@ -2,9 +2,17 @@
  * BBB 2002 - Input Abstraction Layer
  * Keyboard, mouse, and touch event queue system
  * Implementation for SDL2 and stub mode
+ *
+ * Frente 13 (Android/touch): SDL_FINGER* chega normalizado 0..1 (SDL_touch.h);
+ * convertemos para pixels da janela, rastreamos o dedo primario e, quando
+ * habilitado, emulamos mouse por ele. O original e controlado por mouse
+ * (PeekMessageA em decomp/filtered/clean-08.c, GetCursorPos em clean-34.c,
+ * cursor g_mouseCursor em analysis/func-FUN_00413b10.md).
  */
 
 #include "input.h"
+#include "window.h"
+#include <math.h>
 #include <string.h>
 
 #ifdef SDL2_AVAILABLE
@@ -12,6 +20,14 @@
 #else
 /* Stub mode - no SDL2 */
 #define SDL_GetTicks() 0
+#endif
+
+/* Emulacao de toque->mouse: adaptacao de plataforma (inferencia).
+ * Ligada por padrao no Android, desligada nos demais builds. */
+#ifdef __ANDROID__
+#define TOUCH_EMULATES_MOUSE_DEFAULT true
+#else
+#define TOUCH_EMULATES_MOUSE_DEFAULT false
 #endif
 
 /* Event queue */
@@ -34,6 +50,11 @@ static struct {
     bool active;
 } touch_states[MAX_TOUCHES];
 
+/* Frente 13: dedo primario (primeiro a tocar) e opcao de emulacao */
+static int32_t primary_finger_id = -1;
+static bool has_primary_touch = false;
+static bool touch_emulates_mouse = TOUCH_EMULATES_MOUSE_DEFAULT;
+
 /* Initialize input system */
 bool input_init(void) {
     queue_head = 0;
@@ -41,6 +62,9 @@ bool input_init(void) {
     memset(key_down, 0, sizeof(key_down));
     memset(mouse_down, 0, sizeof(mouse_down));
     memset(touch_states, 0, sizeof(touch_states));
+    primary_finger_id = -1;
+    has_primary_touch = false;
+    touch_emulates_mouse = TOUCH_EMULATES_MOUSE_DEFAULT;
     mouse_x = 0;
     mouse_y = 0;
     return true;
@@ -51,9 +75,29 @@ void input_shutdown(void) {
     /* Nothing to clean up in stub mode */
 }
 
-#ifdef SDL2_AVAILABLE
-/* Convert SDL key code to our KeyCode */
-static KeyCode sdl_to_keycode(int sdl_key) {
+/* Frente 13: SDL_FINGER* normalizado (float 0..1) -> pixel da janela.
+ * lroundf evita o truncamento que prendia o toque em (0,0); clamp garante
+ * 0..width-1 / 0..height-1. Fallback 640x480 = framebuffer original
+ * (WINDOW_WIDTH/WINDOW_HEIGHT em window.h). */
+void input_touch_coords_from_normalized(float nx, float ny, int width, int height,
+                                        int32_t *x, int32_t *y) {
+    long px, py;
+    if (width <= 0) width = WINDOW_WIDTH;
+    if (height <= 0) height = WINDOW_HEIGHT;
+    px = lroundf(nx * (float)width);
+    py = lroundf(ny * (float)height);
+    if (px < 0) px = 0;
+    if (py < 0) py = 0;
+    if (px > width - 1) px = width - 1;
+    if (py > height - 1) py = height - 1;
+    if (x) *x = (int32_t)px;
+    if (y) *y = (int32_t)py;
+}
+
+/* Frente 13: mapeia keycode SDL2 (valores de SDL_keycode.h) para KeyCode.
+ * Fora do #ifdef SDL2_AVAILABLE para ser testavel no build headless.
+ * SDLK_AC_BACK (270) vira KEY_ESCAPE (inferencia: botao voltar do Android). */
+KeyCode input_keycode_from_sdl(int32_t sdl_key) {
     /* Direct mapping for most keys */
     if (sdl_key >= 'a' && sdl_key <= 'z') {
         return (KeyCode)sdl_key;
@@ -64,32 +108,34 @@ static KeyCode sdl_to_keycode(int sdl_key) {
     if (sdl_key >= '0' && sdl_key <= '9') {
         return (KeyCode)sdl_key;
     }
-    
+
     /* Special keys mapping */
     switch (sdl_key) {
-        case SDLK_ESCAPE: return KEY_ESCAPE;
-        case SDLK_RETURN: return KEY_ENTER;
-        case SDLK_SPACE: return KEY_SPACE;
-        case SDLK_UP: return KEY_UP;
-        case SDLK_DOWN: return KEY_DOWN;
-        case SDLK_LEFT: return KEY_LEFT;
-        case SDLK_RIGHT: return KEY_RIGHT;
-        case SDLK_F1: return KEY_F1;
-        case SDLK_F2: return KEY_F2;
-        case SDLK_F3: return KEY_F3;
-        case SDLK_F4: return KEY_F4;
-        case SDLK_F5: return KEY_F5;
-        case SDLK_F6: return KEY_F6;
-        case SDLK_F7: return KEY_F7;
-        case SDLK_F8: return KEY_F8;
-        case SDLK_F9: return KEY_F9;
-        case SDLK_F10: return KEY_F10;
-        case SDLK_F11: return KEY_F11;
-        case SDLK_F12: return KEY_F12;
+        case 27: return KEY_ESCAPE;          /* SDLK_ESCAPE */
+        case 270: return KEY_ESCAPE;         /* SDLK_AC_BACK */
+        case 13: return KEY_ENTER;           /* SDLK_RETURN */
+        case 32: return KEY_SPACE;           /* SDLK_SPACE */
+        case 1073741906: return KEY_UP;      /* SDLK_UP */
+        case 1073741905: return KEY_DOWN;    /* SDLK_DOWN */
+        case 1073741904: return KEY_LEFT;    /* SDLK_LEFT */
+        case 1073741903: return KEY_RIGHT;   /* SDLK_RIGHT */
+        case 1073741882: return KEY_F1;      /* SDLK_F1 */
+        case 1073741883: return KEY_F2;      /* SDLK_F2 */
+        case 1073741884: return KEY_F3;      /* SDLK_F3 */
+        case 1073741885: return KEY_F4;      /* SDLK_F4 */
+        case 1073741886: return KEY_F5;      /* SDLK_F5 */
+        case 1073741887: return KEY_F6;      /* SDLK_F6 */
+        case 1073741888: return KEY_F7;      /* SDLK_F7 */
+        case 1073741889: return KEY_F8;      /* SDLK_F8 */
+        case 1073741890: return KEY_F9;      /* SDLK_F9 */
+        case 1073741891: return KEY_F10;     /* SDLK_F10 */
+        case 1073741892: return KEY_F11;     /* SDLK_F11 */
+        case 1073741893: return KEY_F12;     /* SDLK_F12 */
         default: return KEY_UNKNOWN;
     }
 }
 
+#ifdef SDL2_AVAILABLE
 /* Convert SDL modifiers to our modifier flags */
 static uint16_t sdl_to_mods(Uint16 sdl_mods) {
     uint16_t mods = 0;
@@ -111,6 +157,15 @@ static MouseButton sdl_to_mousebtn(Uint8 btn) {
 }
 #endif
 
+/* Frente 13: opcao de emulacao toque->mouse */
+void input_set_touch_emulates_mouse(bool enabled) {
+    touch_emulates_mouse = enabled;
+}
+
+bool input_get_touch_emulates_mouse(void) {
+    return touch_emulates_mouse;
+}
+
 /* Add event to queue */
 static void push_event(const InputEvent *event) {
     /* Check if queue is full */
@@ -121,37 +176,170 @@ static void push_event(const InputEvent *event) {
     }
 }
 
+/* Frente 13: helpers de estado de toque */
+static int touch_find_slot(int32_t finger_id) {
+    for (int i = 0; i < MAX_TOUCHES; i++) {
+        if (touch_states[i].active && touch_states[i].finger_id == finger_id)
+            return i;
+    }
+    return -1;
+}
+
+/* Frente 13: FINGERDOWN em pixels. Rastreia o dedo, marca como primario se
+ * for o primeiro e, com emulacao ligada, gera MOUSE_DOWN do primario. */
+void input_touch_down(int32_t finger_id, int32_t x, int32_t y) {
+    InputEvent event;
+    int slot;
+
+    memset(&event, 0, sizeof(event));
+    event.type = INPUT_EVENT_TOUCH_DOWN;
+    event.data.touch_event.x = x;
+    event.data.touch_event.y = y;
+    event.data.touch_event.finger_id = finger_id;
+
+    slot = touch_find_slot(finger_id);
+    if (slot < 0) {
+        for (int i = 0; i < MAX_TOUCHES; i++) {
+            if (!touch_states[i].active) {
+                slot = i;
+                break;
+            }
+        }
+    }
+    if (slot >= 0) {
+        touch_states[slot].finger_id = finger_id;
+        touch_states[slot].x = x;
+        touch_states[slot].y = y;
+        touch_states[slot].active = true;
+    }
+
+    push_event(&event);
+
+    if (!has_primary_touch) {
+        has_primary_touch = true;
+        primary_finger_id = finger_id;
+    }
+    if (touch_emulates_mouse && has_primary_touch &&
+        primary_finger_id == finger_id) {
+        InputEvent mouse;
+        memset(&mouse, 0, sizeof(mouse));
+        mouse.type = INPUT_EVENT_MOUSE_DOWN;
+        mouse.data.mouse_event.x = x;
+        mouse.data.mouse_event.y = y;
+        mouse.data.mouse_event.button = MOUSE_BUTTON_LEFT;
+        mouse_x = x;
+        mouse_y = y;
+        mouse_down[MOUSE_BUTTON_LEFT] = true;
+        push_event(&mouse);
+    }
+}
+
+/* Frente 13: FINGERMOTION em pixels. Atualiza o dedo e, se primario com
+ * emulacao ligada, gera MOUSE_MOVE. Dedos secundarios nao mexem no mouse. */
+void input_touch_move(int32_t finger_id, int32_t x, int32_t y) {
+    InputEvent event;
+    int slot;
+
+    memset(&event, 0, sizeof(event));
+    event.type = INPUT_EVENT_TOUCH_MOVE;
+    event.data.touch_event.x = x;
+    event.data.touch_event.y = y;
+    event.data.touch_event.finger_id = finger_id;
+
+    slot = touch_find_slot(finger_id);
+    if (slot >= 0) {
+        touch_states[slot].x = x;
+        touch_states[slot].y = y;
+    }
+
+    push_event(&event);
+
+    if (touch_emulates_mouse && has_primary_touch &&
+        primary_finger_id == finger_id) {
+        InputEvent mouse;
+        memset(&mouse, 0, sizeof(mouse));
+        mouse.type = INPUT_EVENT_MOUSE_MOVE;
+        mouse.data.mouse_event.x = x;
+        mouse.data.mouse_event.y = y;
+        mouse_x = x;
+        mouse_y = y;
+        push_event(&mouse);
+    }
+}
+
+/* Frente 13: FINGERUP em pixels. Limpa o dedo e, se era o primario com
+ * emulacao ligada, gera MOUSE_UP. Nao promove dedo secundario a primario. */
+void input_touch_up(int32_t finger_id, int32_t x, int32_t y) {
+    InputEvent event;
+    int slot;
+
+    memset(&event, 0, sizeof(event));
+    event.type = INPUT_EVENT_TOUCH_UP;
+    event.data.touch_event.x = x;
+    event.data.touch_event.y = y;
+    event.data.touch_event.finger_id = finger_id;
+
+    slot = touch_find_slot(finger_id);
+    if (slot >= 0) {
+        touch_states[slot].active = false;
+        touch_states[slot].finger_id = 0;
+        touch_states[slot].x = 0;
+        touch_states[slot].y = 0;
+    }
+
+    push_event(&event);
+
+    if (has_primary_touch && primary_finger_id == finger_id) {
+        if (touch_emulates_mouse) {
+            InputEvent mouse;
+            memset(&mouse, 0, sizeof(mouse));
+            mouse.type = INPUT_EVENT_MOUSE_UP;
+            mouse.data.mouse_event.x = x;
+            mouse.data.mouse_event.y = y;
+            mouse.data.mouse_event.button = MOUSE_BUTTON_LEFT;
+            mouse_x = x;
+            mouse_y = y;
+            mouse_down[MOUSE_BUTTON_LEFT] = false;
+            push_event(&mouse);
+        }
+        has_primary_touch = false;
+        primary_finger_id = -1;
+    }
+}
+
 /* Pump events from platform (call once per frame) */
 void input_pump_events(void) {
 #ifdef SDL2_AVAILABLE
     SDL_Event sdl_event;
     InputEvent event;
-    
+
     while (SDL_PollEvent(&sdl_event)) {
         memset(&event, 0, sizeof(event));
-        
+
         switch (sdl_event.type) {
             case SDL_QUIT:
                 event.type = INPUT_EVENT_QUIT;
                 push_event(&event);
                 break;
-                
+
             case SDL_KEYDOWN:
                 event.type = INPUT_EVENT_KEY_DOWN;
-                event.data.key_event.key = sdl_to_keycode(sdl_event.key.keysym.sym);
+                event.data.key_event.key =
+                    input_keycode_from_sdl(sdl_event.key.keysym.sym);
                 event.data.key_event.modifiers = sdl_to_mods(sdl_event.key.keysym.mod);
                 key_down[event.data.key_event.key & 511] = true;
                 push_event(&event);
                 break;
-                
+
             case SDL_KEYUP:
                 event.type = INPUT_EVENT_KEY_UP;
-                event.data.key_event.key = sdl_to_keycode(sdl_event.key.keysym.sym);
+                event.data.key_event.key =
+                    input_keycode_from_sdl(sdl_event.key.keysym.sym);
                 event.data.key_event.modifiers = sdl_to_mods(sdl_event.key.keysym.mod);
                 key_down[event.data.key_event.key & 511] = false;
                 push_event(&event);
                 break;
-                
+
             case SDL_MOUSEBUTTONDOWN:
                 event.type = INPUT_EVENT_MOUSE_DOWN;
                 event.data.mouse_event.x = sdl_event.button.x;
@@ -160,7 +348,7 @@ void input_pump_events(void) {
                 mouse_down[event.data.mouse_event.button] = true;
                 push_event(&event);
                 break;
-                
+
             case SDL_MOUSEBUTTONUP:
                 event.type = INPUT_EVENT_MOUSE_UP;
                 event.data.mouse_event.x = sdl_event.button.x;
@@ -169,7 +357,7 @@ void input_pump_events(void) {
                 mouse_down[event.data.mouse_event.button] = false;
                 push_event(&event);
                 break;
-                
+
             case SDL_MOUSEMOTION:
                 event.type = INPUT_EVENT_MOUSE_MOVE;
                 event.data.mouse_event.x = sdl_event.motion.x;
@@ -178,57 +366,35 @@ void input_pump_events(void) {
                 mouse_y = event.data.mouse_event.y;
                 push_event(&event);
                 break;
-                
+
             case SDL_FINGERDOWN:
-                event.type = INPUT_EVENT_TOUCH_DOWN;
-                event.data.touch_event.x = (int32_t)(sdl_event.tfinger.x);
-                event.data.touch_event.y = (int32_t)(sdl_event.tfinger.y);
-                event.data.touch_event.finger_id = (int32_t)sdl_event.tfinger.fingerId;
-                /* Track touch state */
-                for (int i = 0; i < MAX_TOUCHES; i++) {
-                    if (!touch_states[i].active) {
-                        touch_states[i].finger_id = event.data.touch_event.finger_id;
-                        touch_states[i].x = event.data.touch_event.x;
-                        touch_states[i].y = event.data.touch_event.y;
-                        touch_states[i].active = true;
-                        break;
-                    }
-                }
-                push_event(&event);
-                break;
-                
             case SDL_FINGERUP:
-                event.type = INPUT_EVENT_TOUCH_UP;
-                event.data.touch_event.x = (int32_t)(sdl_event.tfinger.x);
-                event.data.touch_event.y = (int32_t)(sdl_event.tfinger.y);
-                event.data.touch_event.finger_id = (int32_t)sdl_event.tfinger.fingerId;
-                /* Clear touch state */
-                for (int i = 0; i < MAX_TOUCHES; i++) {
-                    if (touch_states[i].active && 
-                        touch_states[i].finger_id == event.data.touch_event.finger_id) {
-                        touch_states[i].active = false;
-                        break;
-                    }
+            case SDL_FINGERMOTION: {
+                /* Frente 13: tfinger.x/y sao float 0..1 (SDL_touch.h);
+                 * converter com o tamanho real da janela. */
+                SDL_Window *win =
+                    SDL_GetWindowFromID(sdl_event.tfinger.windowID);
+                int ww = WINDOW_WIDTH, wh = WINDOW_HEIGHT;
+                int32_t tx = 0, ty = 0;
+                if (win) {
+                    SDL_GetWindowSize(win, &ww, &wh);
+                    if (ww <= 0) ww = WINDOW_WIDTH;
+                    if (wh <= 0) wh = WINDOW_HEIGHT;
                 }
-                push_event(&event);
-                break;
-                
-            case SDL_FINGERMOTION:
-                event.type = INPUT_EVENT_TOUCH_MOVE;
-                event.data.touch_event.x = (int32_t)(sdl_event.tfinger.x);
-                event.data.touch_event.y = (int32_t)(sdl_event.tfinger.y);
-                event.data.touch_event.finger_id = (int32_t)sdl_event.tfinger.fingerId;
-                /* Update touch state */
-                for (int i = 0; i < MAX_TOUCHES; i++) {
-                    if (touch_states[i].active && 
-                        touch_states[i].finger_id == event.data.touch_event.finger_id) {
-                        touch_states[i].x = event.data.touch_event.x;
-                        touch_states[i].y = event.data.touch_event.y;
-                        break;
-                    }
+                input_touch_coords_from_normalized(sdl_event.tfinger.x,
+                                                   sdl_event.tfinger.y,
+                                                   ww, wh, &tx, &ty);
+                {
+                    int32_t fid = (int32_t)sdl_event.tfinger.fingerId;
+                    if (sdl_event.type == SDL_FINGERDOWN)
+                        input_touch_down(fid, tx, ty);
+                    else if (sdl_event.type == SDL_FINGERUP)
+                        input_touch_up(fid, tx, ty);
+                    else
+                        input_touch_move(fid, tx, ty);
                 }
-                push_event(&event);
                 break;
+            }
         }
     }
 #endif
