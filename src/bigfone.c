@@ -1,11 +1,7 @@
 #include "bigfone.h"
 
-static const char *const BIGFONE_MESSAGES[] = {
-    "Big Fone: va para o quarto branco.",
-    "Big Fone: voce esta imune esta semana.",
-    "Big Fone: escolha alguem para o paredao.",
-    "Big Fone: a festa comeca agora."
-};
+/* Analise fidelidade-bigfone: nenhuma string de Big Fone no original.
+ * As mensagens antigas eram invencao e foram removidas pela frente 3. */
 
 static bool g_ringing = false;
 static int g_current_message = -1;
@@ -16,7 +12,7 @@ static int g_ring_hour = 0;
 
 static int bigfone_message_total(void)
 {
-    return (int)(sizeof(BIGFONE_MESSAGES) / sizeof(BIGFONE_MESSAGES[0]));
+    return 0;
 }
 
 bool bigfone_init(void)
@@ -45,7 +41,7 @@ bool bigfone_ring(int day, int hour, int message_id)
     if (g_ringing) {
         return false;
     }
-    if (message_id < 0 || message_id >= bigfone_message_total()) {
+    if (message_id < 0) {
         return false;
     }
 
@@ -94,8 +90,7 @@ int bigfone_message_count(void)
 
 const char *bigfone_message_text(int message_id)
 {
-    if (message_id < 0 || message_id >= bigfone_message_total()) {
-        return NULL;
-    }
-    return BIGFONE_MESSAGES[message_id];
+    /* Analise fidelidade-bigfone: nao existe texto original de Big Fone. */
+    (void)message_id;
+    return NULL;
 }

@@ -71,6 +71,31 @@ static void compare_game_state(const GameState *a, const GameState *b, const cha
     test_assert(eq, stage);
 }
 
+static int g_ev_count[DAYCYCLE_EVENT_COUNT];
+static int g_ev_day[DAYCYCLE_EVENT_COUNT];
+static int g_ev_phase[DAYCYCLE_EVENT_COUNT];
+static int g_ev_party_ok;
+static int g_ev_bigfone_ok;
+static int g_ev_angel_ok;
+
+static void event_probe(DaycycleEvent ev, int day, DayPhase phase, void *user)
+{
+    (void)user;
+    if (ev >= 0 && ev < DAYCYCLE_EVENT_COUNT) {
+        g_ev_count[ev]++;
+        g_ev_day[ev] = day;
+        g_ev_phase[ev] = (int)phase;
+    }
+    if (ev == DAYCYCLE_EVENT_FESTA)
+        g_ev_party_ok = party_is_active() && party_guest_count() > 0;
+    if (ev == DAYCYCLE_EVENT_BIGFONE)
+        g_ev_bigfone_ok = bigfone_is_ringing();
+    if (ev == DAYCYCLE_EVENT_ANGEL) {
+        int holder = angel_get_holder();
+        g_ev_angel_ok = holder >= 0 && angel_has_immunity(holder);
+    }
+}
+
 int selftest_run(void) {
     char save_path[512];
     static GameState before_copy;
@@ -274,7 +299,7 @@ int selftest_run(void) {
                 party_add_guest(1) && party_add_guest(2) &&
                 !party_add_guest(1) && party_guest_count() == 2 &&
                 party_fun_bonus(1) > 0.0f && party_fun_bonus(9) == 0.0f &&
-                party_theme_name(0) != NULL && party_theme_name(99) == NULL,
+                party_theme_name(0) == NULL && party_theme_name(99) == NULL,
                 "party festa/convidados/bonus");
     party_end();
     test_assert(!party_is_active() && party_get_day() == -1,
@@ -302,12 +327,12 @@ int selftest_run(void) {
                     "shop sem saldo nao compra");
         shop_shutdown();
     }
-    test_assert(bigfone_init() && bigfone_message_count() >= 4 &&
+    test_assert(bigfone_init() && bigfone_message_count() == 0 &&
                 bigfone_ring(7, 18, 2) && bigfone_is_ringing() &&
                 !bigfone_ring(7, 18, 1) && bigfone_answer(5) == 2 &&
                 !bigfone_is_ringing() && bigfone_last_answerer() == 5 &&
                 bigfone_ring_count() == 1 && bigfone_answer(5) == -1 &&
-                bigfone_message_text(0) != NULL &&
+                bigfone_message_text(0) == NULL &&
                 bigfone_message_text(99) == NULL,
                 "bigfone toca/atende/mensagem");
     bigfone_shutdown();
@@ -511,7 +536,43 @@ int selftest_run(void) {
         dat_shutdown();
     }
 
-    /* 16. Cleanup */
+    /* 16. Frente 3: festa/Big Fone/anjo no ciclo, inferencia marcada e
+     * nenhum texto inventado (analises fidelidade-festa/bigfone/anjo). */
+    {
+        memset(g_ev_count, 0, sizeof(g_ev_count));
+        g_ev_party_ok = g_ev_bigfone_ok = g_ev_angel_ok = 0;
+        game_start_new();
+        test_assert(game_get_day_of_week() == 2, "dia 1 e terca");
+        daycycle_init();
+        daycycle_register_callback(event_probe, NULL);
+        for (int d = 0; d < 7; d++)
+            for (int q = 0; q < 4; q++) daycycle_update(60.0f);
+        test_assert(g_ev_count[DAYCYCLE_EVENT_FESTA] == 1 &&
+                    g_ev_day[DAYCYCLE_EVENT_FESTA] == 5 &&
+                    g_ev_phase[DAYCYCLE_EVENT_FESTA] == DAY_PHASE_NIGHT &&
+                    g_ev_party_ok,
+                    "festa dispara sabado noite e mantem convidados");
+        test_assert(g_ev_count[DAYCYCLE_EVENT_BIGFONE] == 1 &&
+                    g_ev_day[DAYCYCLE_EVENT_BIGFONE] == 2 &&
+                    g_ev_phase[DAYCYCLE_EVENT_BIGFONE] == DAY_PHASE_EVENING &&
+                    g_ev_bigfone_ok,
+                    "bigfone dispara quarta noite (inferencia)");
+        test_assert(g_ev_count[DAYCYCLE_EVENT_ANGEL] == 1 &&
+                    g_ev_day[DAYCYCLE_EVENT_ANGEL] == 5 &&
+                    g_ev_phase[DAYCYCLE_EVENT_ANGEL] == DAY_PHASE_AFTERNOON &&
+                    g_ev_angel_ok,
+                    "anjo dispara sabado tarde (inferencia)");
+        test_assert(!strcmp(daycycle_get_event_name(DAYCYCLE_EVENT_FESTA), "festa") &&
+                    !strcmp(daycycle_get_event_name(DAYCYCLE_EVENT_BIGFONE), "bigfone") &&
+                    !strcmp(daycycle_get_event_name(DAYCYCLE_EVENT_ANGEL), "anjo") &&
+                    party_theme_name(0) == NULL &&
+                    bigfone_message_count() == 0 &&
+                    bigfone_message_text(0) == NULL,
+                    "eventos novos sem nenhum texto inventado");
+        daycycle_shutdown();
+    }
+
+    /* 17. Cleanup */
     fsm_shutdown();
     game_shutdown();
 

@@ -10,8 +10,17 @@ typedef enum {
     DAYCYCLE_EVENT_NOMINATION,
     DAYCYCLE_EVENT_PAREDAO,
     DAYCYCLE_EVENT_ELIMINATION,
+    /* Inferencia marcada: nenhuma string original prova estes eventos.
+     * Os nomes internos nao sao texto de interface. */
+    DAYCYCLE_EVENT_FESTA,
+    DAYCYCLE_EVENT_BIGFONE,
+    DAYCYCLE_EVENT_ANGEL,
     DAYCYCLE_EVENT_COUNT
 } DaycycleEvent;
+
+/* Aliases internos usados pelos nomes dos modulos. */
+#define DAYCYCLE_EVENT_PARTY DAYCYCLE_EVENT_FESTA
+#define DAYCYCLE_EVENT_ANJO DAYCYCLE_EVENT_ANGEL
 
 typedef void (*DaycycleEventCallback)(DaycycleEvent event, int day, DayPhase phase, void *user_data);
 

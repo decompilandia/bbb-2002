@@ -1,6 +1,9 @@
 /* src/daycycle.c */
 #include "daycycle.h"
 #include "game.h"
+#include "party.h"
+#include "bigfone.h"
+#include "angel.h"
 
 #include <string.h>
 
@@ -77,6 +80,48 @@ static void trigger_scheduled(DayPhase phase)
         triggered[DAYCYCLE_EVENT_ELIMINATION] = true;
         fire_event(DAYCYCLE_EVENT_ELIMINATION);
     }
+
+    /* INFERENCIA MARCADA (relatorios fidelidade-festa/bigfone/anjo):
+     * as strings originais nao provam gatilho, duracao ou efeito destes
+     * eventos. Os horarios abaixo sao apenas a grade semanal reconstruida;
+     * nao ha texto novo nem numero de gameplay inventado aqui. */
+    int dow = game_get_day_of_week();
+    if (!triggered[DAYCYCLE_EVENT_FESTA] &&
+        dow == 6 && phase == DAY_PHASE_NIGHT) {
+        triggered[DAYCYCLE_EVENT_FESTA] = true;
+        if (party_start(day, 0)) {
+            for (int i = 0; i < gs->participant_count; i++) {
+                if (game_is_participant_active(i)) {
+                    party_add_guest(i);
+                }
+            }
+        }
+        fire_event(DAYCYCLE_EVENT_FESTA);
+    }
+
+    if (!triggered[DAYCYCLE_EVENT_BIGFONE] &&
+        dow == 3 && phase == DAY_PHASE_EVENING) {
+        triggered[DAYCYCLE_EVENT_BIGFONE] = true;
+        int hour = ((int)(day_time / 10.0f) + 6) % 24;
+        bigfone_ring(day, hour, 0);
+        fire_event(DAYCYCLE_EVENT_BIGFONE);
+    }
+
+    if (!triggered[DAYCYCLE_EVENT_ANGEL] &&
+        dow == 6 && phase == DAY_PHASE_AFTERNOON) {
+        triggered[DAYCYCLE_EVENT_ANGEL] = true;
+        int alive[GAME_MAX_PARTICIPANTS];
+        int count = 0;
+        for (int i = 0; i < gs->participant_count; i++) {
+            if (game_is_participant_active(i)) {
+                alive[count++] = i;
+            }
+        }
+        if (count > 0) {
+            angel_grant(alive[day % count], day);
+        }
+        fire_event(DAYCYCLE_EVENT_ANGEL);
+    }
 }
 
 static DayPhase phase_for_boundary(float boundary)
@@ -98,6 +143,12 @@ bool daycycle_init(void)
     memset(callbacks, 0, sizeof(callbacks));
     reset_triggered();
     day_time = 0.0f;
+    party_shutdown();
+    party_init();
+    bigfone_shutdown();
+    bigfone_init();
+    angel_shutdown();
+    angel_init();
 
     if (!game_get_state()) {
         game_init();
@@ -120,12 +171,18 @@ void daycycle_shutdown(void)
     memset(callbacks, 0, sizeof(callbacks));
     reset_triggered();
     day_time = 0.0f;
+    party_shutdown();
+    bigfone_shutdown();
+    angel_shutdown();
 }
 
 void daycycle_reset(void)
 {
     reset_triggered();
     day_time = 0;
+    party_end();
+    bigfone_clear();
+    angel_clear();
     GameState *g = game_get_state();
     if (g) { g->day_tick = 0; g->current_phase = DAY_PHASE_MORNING; }
 }
@@ -193,6 +250,9 @@ void daycycle_update(float dt)
                 if (gs && gs->current_day <= 0) {
                     gs->current_day = 1;
                 }
+                /* Inferencia marcada: festa e toque terminam na virada do dia. */
+                party_end();
+                bigfone_clear();
                 day_time = 0.0f;
                 reset_triggered();
                 set_phase(DAY_PHASE_MORNING);
@@ -290,6 +350,9 @@ const char *daycycle_get_event_name(DaycycleEvent event)
         case DAYCYCLE_EVENT_NOMINATION: return "indicacao";
         case DAYCYCLE_EVENT_PAREDAO: return "paredao";
         case DAYCYCLE_EVENT_ELIMINATION: return "eliminacao";
+        case DAYCYCLE_EVENT_FESTA: return "festa";
+        case DAYCYCLE_EVENT_BIGFONE: return "bigfone";
+        case DAYCYCLE_EVENT_ANGEL: return "anjo";
         default: return "desconhecido";
     }
 }

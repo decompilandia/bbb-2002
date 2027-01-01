@@ -10,12 +10,8 @@ static int s_theme = -1;
 static int s_guests[MAX_GUESTS];
 static int s_guest_count = 0;
 
-static const char *s_theme_names[4] = {
-    "Anos 80",
-    "Havaiana",
-    "Fantasia",
-    "Sertanejo"
-};
+/* Nenhuma string de tema de festa existe na tabela original.
+ * Os nomes antigos eram invencao e foram removidos pela frente 3. */
 
 bool party_init(void) {
     if (s_initialized) {
@@ -46,7 +42,7 @@ bool party_start(int day, int theme) {
     if (!s_initialized) {
         return false;
     }
-    if (theme < 0 || theme > 3) {
+    if (theme < 0) {
         return false;
     }
     if (day < 0) {
@@ -86,10 +82,9 @@ int party_get_theme(void) {
 }
 
 const char *party_theme_name(int theme) {
-    if (theme < 0 || theme > 3) {
-        return NULL;
-    }
-    return s_theme_names[theme];
+    /* Analise fidelidade-festa: zero strings de festa/tema no original. */
+    (void)theme;
+    return NULL;
 }
 
 bool party_add_guest(int participant_id) {
