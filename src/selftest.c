@@ -21,6 +21,9 @@
 #include "bigfone.h"
 #include "ranking.h"
 #include "publicvote.h"
+#include "dat.h"
+#include "talk.h"
+#include "dialogue.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -442,7 +445,73 @@ int selftest_run(void) {
     test_assert(g->day_tick==before,"tela final encerra o relogio");
     simulation_shutdown(); daycycle_shutdown(); relations_shutdown(); eventlog_shutdown();
 
-    /* 15. Cleanup */
+    /* 15. Frente 2: TALK/STRINGS reais do BBB.DAT e baloes com IDs originais */
+    {
+        bool dat = dat_init("extracted/BBB.DAT");
+        if (!dat) dat = dat_init("../extracted/BBB.DAT");
+        test_assert(dat && talk_init(),
+                    "talk carrega STRINGS e TALK reais do BBB.DAT");
+        test_assert(talk_frame_total() == 236 && talk_group_count() == 24 &&
+                    talk_group_start(0) == 0 && talk_group_frames(0) == 18 &&
+                    talk_group_start(12) == 127 && talk_group_frames(12) == 19 &&
+                    talk_group_start(23) == 224 && talk_group_frames(23) == 12,
+                    "TALK: 24 grupos (FUN_004213a0) cobrem 236 quadros");
+        int contiguous = 1;
+        for (int i = 1; i < talk_group_count(); i++)
+            if (talk_group_start(i) !=
+                talk_group_start(i-1) + talk_group_frames(i-1)) contiguous = 0;
+        test_assert(contiguous && talk_group_of_frame(0) == 0 &&
+                    talk_group_of_frame(17) == 0 &&
+                    talk_group_of_frame(18) == 1 &&
+                    talk_group_of_frame(235) == 23 &&
+                    talk_group_of_frame(236) == -1,
+                    "TALK: mapa inverso quadro->grupo fiel ao loader");
+        const char *s380 = talk_string(380), *s385 = talk_string(385);
+        const char *s389 = talk_string(389), *s392 = talk_string(392);
+        test_assert(s380 && !strcmp(s380, "Conversar") &&
+                    s385 && !strcmp(s385, "Paquerar") &&
+                    s389 && !strcmp(s389, "Fofocar") &&
+                    s392 && !strcmp(s392, "Xingar") &&
+                    talk_string(335) && !strcmp(talk_string(335), "Sim") &&
+                    talk_string(336) && !strcmp(talk_string(336), "Não") &&
+                    talk_string(99999) == NULL,
+                    "STRINGS: textos originais 380/385/389/392/335/336");
+        int groups_ok = 1, frames_ok = 1;
+        for (int i = 0; i < 64; i++) {
+            int g = talk_pick_group();
+            if (g < 12 || g >= talk_group_count()) groups_ok = 0;
+            int f = talk_select_frame(g);
+            if (f < talk_group_start(g) ||
+                f >= talk_group_start(g) + talk_group_frames(g)) frames_ok = 0;
+        }
+        test_assert(groups_ok && frames_ok,
+                    "TALK: grupo aleatorio em 12..23 e quadro dentro do grupo");
+        test_assert(dialogue_init() && dialogue_interact(0, 1, 380, true) &&
+                    dialogue_count() == 2 &&
+                    dialogue_get(0) && dialogue_get(1) &&
+                    !strcmp(dialogue_get(0)->text, "Conversar") &&
+                    !strcmp(dialogue_get(1)->text, "Sim") &&
+                    dialogue_get(0)->string_id == 380 &&
+                    dialogue_get(1)->string_id == 335 &&
+                    dialogue_get(0)->group >= 12 &&
+                    dialogue_get(0)->frame >= talk_group_start(dialogue_get(0)->group),
+                    "dialogo: balao usa texto ID 380 e resposta ID 335");
+        test_assert(dialogue_interact(0, 2, 389, false) &&
+                    dialogue_count() == 4 &&
+                    !strcmp(dialogue_get(2)->text, "Fofocar") &&
+                    !strcmp(dialogue_get(3)->text, "Não") &&
+                    dialogue_get(3)->string_id == 336 &&
+                    !dialogue_interact(0, 1, 379, true) &&
+                    dialogue_count() == 4,
+                    "dialogo: fofoca ID 389, recusa ID 336 e acao invalida");
+        dialogue_update(10.0f);
+        test_assert(dialogue_count() == 0, "dialogo: baloes expiram");
+        dialogue_shutdown();
+        talk_shutdown();
+        dat_shutdown();
+    }
+
+    /* 16. Cleanup */
     fsm_shutdown();
     game_shutdown();
 
