@@ -1811,6 +1811,17 @@ int selftest_run(void) {
                       "frente33: interf sem init nao ativa menu"); }
         test_assert(autonomy_fsm_state(-1) && autonomy_fsm_state(GAME_MAX_PARTICIPANTS),
                     "frente33: autonomy fsm fora dos slots nao deref");
+        { Config c34; config_defaults(&c34); c34.volume = 42;
+          test_assert(!config_load(&c34, NULL) && c34.volume == 42 &&
+                      !config_load(&c34, "/tmp/bbb-inexistente-f34.cfg") && c34.volume == 42,
+                      "frente34: config_load falho nao sobrescreve config"); }
+        test_assert(diary_count_for(GAME_MAX_PARTICIPANTS) == 0 &&
+                    diary_last_for(GAME_MAX_PARTICIPANTS) == NULL &&
+                    diary_find_last(GAME_MAX_PARTICIPANTS, 1) == NULL,
+                    "frente34: diario recusa id fora dos slots nas consultas");
+        { fsm_shutdown(); fsm_run_simulation(-5);
+          test_assert(fsm_get_character_state(0) >= -1,
+                      "frente34: fsm ticks negativo nao inicializa modulo"); }
     }
 
     /* 18. Cleanup */

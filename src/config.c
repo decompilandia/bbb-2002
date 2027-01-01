@@ -82,7 +82,6 @@ bool config_load(Config *config, const char *path)
         return false;
     }
 
-    config_defaults(config);
     if (path == NULL) {
         return false;
     }
@@ -91,6 +90,7 @@ bool config_load(Config *config, const char *path)
     if (f == NULL) {
         return false;
     }
+    config_defaults(config);
 
     while (fgets(line, sizeof(line), f) != NULL) {
         if (strchr(line, '\n') == NULL && !feof(f)) {

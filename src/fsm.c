@@ -14,7 +14,7 @@ bool fsm_init(void) {
     autonomy_reset(); return true;
 }
 void fsm_bind_needs(Needs *needs) { live_needs = needs ? needs : defaults; }
-void fsm_shutdown(void) { initialized = false; }
+void fsm_shutdown(void) { initialized = false; live_needs = defaults; }
 void fsm_update(float dt) {
     GameState *g = game_get_state();
     if (!initialized || !g || g->paused || !isfinite(dt) || dt < 0.0f) return;
@@ -38,6 +38,7 @@ void fsm_get_character_pos(int slot, int *x, int *y) {
     if (y) *y = game_get_state()->participants[slot].y;
 }
 void fsm_run_simulation(int ticks) {
+    if (ticks < 0) return;
     if (!initialized) fsm_init();
     for (int i = 0; i < ticks; i++) fsm_update(1.0f/60);
 }

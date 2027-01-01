@@ -94,7 +94,7 @@ int diary_count(void) {
 }
 
 int diary_count_for(int participant_id) {
-    if (!s_initialized || participant_id < 0) {
+    if (!s_initialized || participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS) {
         return 0;
     }
     int count = 0;
@@ -116,7 +116,7 @@ const DiaryEntry *diary_get(int index) {
 }
 
 const DiaryEntry *diary_last_for(int participant_id) {
-    if (!s_initialized || participant_id < 0 || s_count == 0) {
+    if (!s_initialized || participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS || s_count == 0) {
         return NULL;
     }
     for (int i = s_count - 1; i >= 0; i--) {
@@ -129,7 +129,7 @@ const DiaryEntry *diary_last_for(int participant_id) {
 }
 
 const DiaryEntry *diary_find_last(int participant_id, int day) {
-    if (!s_initialized || participant_id < 0 || day < 0) {
+    if (!s_initialized || participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS || day < 0) {
         return NULL;
     }
     for (int i = s_count - 1; i >= 0; i--) {

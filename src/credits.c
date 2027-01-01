@@ -73,7 +73,7 @@ bool credits_load(void) {
         size_t len = end - pos;
         if (len == 0) { pos = end + 1; continue; }
         int i = 0, ok = 1, color = 0;
-        while (i < (int)len && !line_byte(buf[pos + i])) { ok = 0; break; }
+        while (i < (int)len) { if (!line_byte(buf[pos + i])) { ok = 0; break; } i++; }
         if (!ok) break;
         /* Strip original <C=N> colour tag. */
         if (len >= 5 && buf[pos] == '<' && buf[pos + 1] == 'C' &&
