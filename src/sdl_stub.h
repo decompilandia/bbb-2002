@@ -26,6 +26,7 @@
 #define SDL_WINDOWPOS_CENTERED  0x2FFF0000
 
 /* Renderer flags */
+#define SDL_RENDERER_SOFTWARE 0x1
 #define SDL_RENDERER_ACCELERATED    0x00000002
 #define SDL_RENDERER_PRESENTVSYNC   0x00000004
 typedef struct {int x,y,w,h;} SDL_Rect;
@@ -188,3 +189,6 @@ extern int Mix_Playing(int channel);
 extern const char *Mix_GetError(void);
 
 #endif /* BBB_SDL_STUB_H */
+
+extern void SDL_RaiseWindow(SDL_Window *w);
+extern const char *SDL_GetCurrentVideoDriver(void);

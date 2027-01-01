@@ -354,3 +354,6 @@ int Mix_Playing(int channel) {
 }
 
 int SDL_UpdateTexture(SDL_Texture *t,const SDL_Rect *r,const void *p,int pitch){(void)t;(void)r;(void)p;(void)pitch;return 0;}
+
+void SDL_RaiseWindow(SDL_Window *w){(void)w;}
+const char *SDL_GetCurrentVideoDriver(void){return "stub";}
