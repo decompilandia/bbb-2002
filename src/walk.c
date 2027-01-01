@@ -1,5 +1,6 @@
 #include "walk.h"
 #include "game.h"
+#include "simulation.h"
 
 #include <math.h>
 #include <string.h>
@@ -161,10 +162,14 @@ void walk_update(float dt)
 
             float overlap = WALK_SEP - dist;
             float push = overlap * 0.5f;
-            ws[i].x += dx * push;
-            ws[i].y += dy * push;
-            ws[j].x -= dx * push;
-            ws[j].y -= dy * push;
+            bool human_i=i==simulation_player() && !ws[i].has_target;
+            bool human_j=j==simulation_player() && !ws[j].has_target;
+            float move_i=human_i?0:human_j?overlap:push;
+            float move_j=human_j?0:human_i?overlap:push;
+            ws[i].x += dx * move_i;
+            ws[i].y += dy * move_i;
+            ws[j].x -= dx * move_j;
+            ws[j].y -= dy * move_j;
 
             ws[i].x = clampf(ws[i].x, 0.0f, WALK_MAX_X);
             ws[i].y = clampf(ws[i].y, 0.0f, WALK_MAX_Y);

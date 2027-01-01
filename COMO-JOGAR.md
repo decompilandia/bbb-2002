@@ -1,93 +1,70 @@
 # BBB 2002 — como jogar
 
-## Linux
+Compile com `make` e abra `./bbb`. É necessário ter o runtime SDL2 instalado e
+os DAT originais em `extracted/`. No pacote atualizado, `./jogar.sh` abre o
+executável incluído; `make` recompila para sua máquina.
 
-```bash
-make
-./bbb                       # janela SDL2 real
-./bbb --selftest            # testes de simulação e integração
-./bbb --play 700            # duas semanas com o mesmo passo da janela
-./bbb --play 5000           # até o vencedor, pelo mesmo calendário
-./bbb --season 2002         # temporada completa; argumento é a seed
-make visual-test           # assets originais e render read-only do paredão
-make window-test           # eventos e apresentação SDL2, até o vencedor
-```
+No menu, escolha **Jogar**. Clique no retrato do participante, confira nome,
+idade, profissão e os oito atributos de 1 a 5, e pressione **Aceitar**. Escolha
+uma das doze bolas para revelar um traço de perfil e aceite para entrar na casa.
+A bola também identifica seu participante na escolha do líder.
 
-A janela requer o runtime SDL2 (`libsdl2-2.0-0`). Não exige headers de
-desenvolvimento: o build padrão carrega a biblioteca dinamicamente.
-`make WINDOW=1` usa headers/bibliotecas de desenvolvimento quando disponíveis,
-ou a ponte de runtime. Os modos headless funcionam mesmo sem SDL2.
-Execute da pasta do jogo, com `extracted/BBB.DAT`; os três DAT estão no pacote.
+Você controla sempre a mesma pessoa. Clique no chão para andar. Clique em
+outro participante para abrir Conversar, Contar Piada, Elogiar, Abraçar, Dançar,
+Paquerar, Beijar, Convidar para Dormir, Fazer Complô, Fofocar, Dar um Tempo,
+Reconciliar ou Xingar. Opções cinzentas exigem relacionamento, necessidades ou
+contexto apropriados. Fazer Complô abre uma segunda lista para escolher o alvo.
+Fofocar exige ter presenciado um complô, traição ou roubo contra o interlocutor.
+Elogiar exige que a pessoa esteja cozinhando ou varrendo. Clique no X ou use o
+botão direito para fechar o menu de ações.
 
-Menu: setas ou W/S escolhem; Enter ou mouse confirma. Continuar aparece quando
-existe `bbb_save.sav`. Na casa, clicar no corpo seleciona; outro participante
-muda a seleção; clicar no chão dá uma ordem de caminhada e mantém a seleção.
+Camas, sofás, mesa, frigobar, vassoura, academia, banheiro, piscina e
+confessionário também abrem ações. Seu personagem primeiro anda até o destino;
+as necessidades mudam quando a ação começa. Aceitação, motivação, energia,
+alimentação e higiene aparecem no painel, junto ao perfil e à popularidade.
+Carisma, humor, comunicação, caráter, preparo físico, libido, higiene,
+emocional e o traço afetam respostas, necessidades e aceitação do público.
 
 | Controle | Ação |
 |---|---|
-| C / botão Comer | Caminhar à cozinha e comer |
-| D / Dormir | Ir ao quarto e dormir |
-| B / Banho | Ir ao banheiro e recuperar higiene |
-| T / Papo | Encontrar outro participante na sala e conversar |
-| A / Pisc. | Ir à piscina e recuperar diversão |
-| M | Alternar planta completa e câmera seguindo o participante |
-| Tab | Selecionar e acompanhar o próximo participante ativo |
-| Setas | Deslocar a câmera na visão de detalhe; selecionar alguém retoma o acompanhamento |
-| R | Abrir/fechar todas as relações do selecionado; mostra alianças |
-| Espaço | Pausar/retomar relógio, deslocamentos e necessidades |
-| + / - | Velocidades até 64×; 1 dia = 240 s em 1× |
-| Enter / clique | Continuar após prova, indicação, paredão e eliminação |
-| 1 / 2 / 3 no paredão | Um voto extra do público por semana |
-| F5 / F9 | Salvar/carregar posição, calendário, líder, necessidades, relações e votação |
-| P | Captura PPM da tela atual |
-| ESC | Menu da partida |
-| Enter na tela final | Nova temporada |
+| Clique em pessoa/objeto | Menu de ações sobre o alvo; mantém seu personagem |
+| Clique no chão | Caminhar |
+| C / D / B / T / A | Comer / deitar / banho / conversar / piscina |
+| M | Planta completa ou detalhe |
+| Tab | Câmera volta a seguir seu personagem |
+| Setas na casa | Mover a câmera |
+| R | Relacionamentos do seu personagem |
+| Espaço | Pausar/retomar |
+| + / - | Velocidade de 1× a 64× |
+| F5 / F9 | Salvar/carregar, inclusive durante as escolhas |
+| P | Salvar captura PPM |
+| Esc | Menu da partida |
 
-Ordens dadas em pausa ficam preparadas para a retomada. Os demais participantes
-continuam autônomos; a seleção não controla a IA de todos. Comer/dormir/banho
-só recuperam a barra após chegar ao local. Conversas presenciais aumentam
-afinidade e podem formar alianças. As necessidades também influenciam stamina
-e social usados nos resultados da prova. Barras em 100% significam bem-estar.
+O primeiro dia é terça-feira. Há uma prova nessa terça; nas semanas seguintes,
+a prova ocorre na quinta, a indicação no sábado, o voto do grupo no domingo e
+a eliminação pelo público na terça. Cada dia dura 240 segundos em 1×. As telas
+de eventos param o relógio até você completar a escolha e confirmar.
 
-O relógio começa às 06h; a iluminação muda ao entardecer e à noite. O calendário
-usa dias do jogo: prova na manhã do dia 2; indicação na tarde do 4; formação do
-paredão ao entardecer do 7; eliminação na noite do 8. Repete a cada sete dias
-(9/11/14/15 etc.) até restar um vencedor, normalmente no dia 78. As telas param
-a simulação até confirmação, inclusive em 64×. A prova é resolvida por atributos
-e sorte; sua tela mostra os escores. A indicação e os votos automáticos usam
-as afinidades. Não há minigame manual de prova nesta versão.
+Na prova, confirme “Aguarde os participantes” e **clique no envelope** para
+revelar o líder. Se você for líder, clique no retrato do indicado. Caso outro
+participante seja líder, confirme a espera e veja sua escolha. No voto do grupo,
+clique no retrato de alguém elegível; você não pode votar em si, no líder ou em
+quem já foi indicado pelo líder. Confirme a espera para ver os votos computados
+e a dupla do paredão. A votação do público é calculada pelo jogo: você não dá
+um voto extra como espectador. A final reúne três pessoas e mostra as colocações.
 
-Os saves novos incluem uma extensão do port com as necessidades e relações.
-Saves anteriores continuam aceitos, com necessidades reinicializadas e o líder
-recalculado quando necessário. Ao carregar, os atores replanejam suas rotinas.
+Se você sair, aparece “Você foi eliminado do Big Brother Brasil!”. OK permite
+acompanhar o restante da temporada; o controle não passa para outra pessoa.
+A tela final permite começar de novo. O save do port preserva o personagem,
+perfil, necessidades, relações, contexto social, votos e calendário. Ao carregar,
+as caminhadas/ações transitórias são replanejadas; extensões antigas usam
+valores iniciais para os campos novos.
 
-## Visual e validação
-
-[Casa viva](docs/visual/janela-casa-viva.png), [noite](docs/visual/janela-noite.png),
-[menu](docs/visual/janela-menu.png), [paredão](docs/visual/janela-paredao.png) e
-[vencedor](docs/visual/janela-vencedor.png) foram renderizados pelo SDL2 real,
-com driver `dummy`, e comparados pixel a pixel com o framebuffer RGB565 640×480.
-As imagens foram abertas e inspecionadas. O teste percorre as 11 eliminações,
-testa seleção/mouse, ordens, pausa, velocidade e reinício. Este ambiente bloqueia
-os sockets do Xvfb, portanto não foi possível conferir a janela num desktop X11.
-
-Detalhes em [JANELA-JOGAVEL.md](JANELA-JOGAVEL.md) e
-[INTEGRACAO-VISUAL.md](INTEGRACAO-VISUAL.md), com antes/depois.
-A casa inteira usa os tiles originais de TERRAIN/MAPS e móveis de GRAPH,
-sem pisos ou piscina artificiais sobre o cenário. A câmera, os sprites,
-as sombras e o mouse compartilham a mesma projeção; M permite localizar os
-oito ambientes na planta. O deslocamento separa personagens próximos,
-mas ainda não tem navegação com colisão de móveis/paredes.
-A renderização das atividades usa as poses existentes e a descrição no HUD.
-O áudio continua parcial e não é requisito para a simulação.
-
-## Android / Termux (headless)
-
-```bash
-pkg install clang make
-make CC=clang
-./bbb --play 700
-```
+`make test`, `make play`, `make season`, `make visual-test` e `make window-test`
+verificam o mesmo fluxo. Na CLI, uma política explícita escolhe perfil e votos
+para permitir os testes automáticos. Evidências, capturas e limitações em
+[FIDELIDADE-JOGO.md](FIDELIDADE-JOGO.md). Os documentos anteriores de integração
+visual registram versões históricas; o fluxo atual é o descrito aqui.
 
 ## Inventário das 48 imagens RGB565 de GRAPH
 
@@ -113,11 +90,11 @@ A [folha de contato](docs/visual/graph-48.png) permite conferir cada imagem.
 | 12 | 108×33 | Três molduras transparentes de 36×33 | Não usado |
 | 13 | 36×33 | Campo preto com contorno | Não usado |
 | 14 | 144×46 | Três molduras transparentes de 48×46 | Não usado |
-| 15 | 180×36 | Três envelopes | Não usado |
+| 15 | 180×36 | Três envelopes | Envelope clicável na prova |
 | 16 | 112×45 | Seis barras de progresso coloridas | Não usado |
 | 17 | 148×30 | Duas faixas de gradiente vermelho/verde | Não usado |
 | 18 | 144×99 | Doze rostos amarelos com expressões | Não usado |
-| 19 | 144×99 | Doze esferas coloridas | Não usado |
+| 19 | 144×99 | Doze esferas coloridas | Escolha de perfil |
 | 20 | 144×99 | Doze figuras de cartas (rei, rainha e valete) | Não usado |
 | 21 | 144×132 | Cartas de baralho numeradas e verso | Não usado |
 | 22 | 180×99 | Combinações de dados | Não usado |

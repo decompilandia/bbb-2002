@@ -22,6 +22,7 @@
 #define FUN_DECAY        0.6f
 
 typedef struct {
+    float acceptance;  /* group approval, 0..100 */
     float hunger;      /* 0-100, 0 = starving */
     float sleep;       /* 0-100, 0 = exhausted */
     float hygiene;     /* 0-100, 0 = filthy */

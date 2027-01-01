@@ -8,7 +8,7 @@ typedef struct { uint16_t *pixels, w, h; } Picture;
 static Picture raw[48], actors[12][72];
 static Picture props[96]; /* Original furniture, GRAPH 13320..13415. */
 /* Participant roster -> original art order (six men, then six women). */
-static const int art_order[12] = {0,6,1,2,3,7,8,9,4,5,10,11};
+static const int art_order[12] = {0,1,2,3,4,5,6,7,8,9,10,11};
 
 static Picture *load_image(int id) {
     if (id < 0 || id >= 48) return NULL;

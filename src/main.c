@@ -124,7 +124,7 @@ static int run_headless(int ticks, unsigned seed, bool season) {
     for (t = 1; t <= ticks && game_get_alive_count() > 1; t++) {
         simulation_update(4.8f);
         while (simulation_screen() != SIM_HOUSE && simulation_screen() != SIM_WINNER)
-            simulation_dismiss();
+            simulation_auto();
         if (t % 100 == 0) {
             Needs *n = simulation_needs();
             printf("[BBB] tick %d dia %d (%s) vivos %d pos0=(%d,%d) H=%.1f S=%.1f Hy=%.1f F=%.1f\n",
@@ -174,7 +174,7 @@ int main(int argc, char *argv[])
             }
             hud_set_status(simulation_needs(), simulation_leader(), g_config.game_speed);
             if (menu_photo) { menu_init(); menu_render(); }
-            else { house_render_frame(); hud_render(-1); }
+            else { simulation_dismiss(); simulation_profile(3); simulation_dismiss(); house_render_frame(); hud_render(simulation_player()); }
             int ok = screenshot_capture_path(path);
             printf("[BBB] screenshot %s: %s\n", path, ok ? "ok" : "falhou");
             menu_shutdown(); house_render_shutdown();
@@ -351,7 +351,10 @@ static void render_frame(void)
         house_render_frame();
         hud_set_status(simulation_needs(), simulation_leader(), g_config.game_speed);
         hud_render(game_get_state()->active_participant_id);
-        if (!menu_is_active()) paredao_screen_render();
+        if (!menu_is_active()) {
+            if(simulation_screen()==SIM_HOUSE)house_input_render();
+            else paredao_screen_render();
+        }
         menu_render();
         {
             if (!g_frame_texture) g_frame_texture = SDL_CreateTexture(g_renderer,
@@ -425,14 +428,10 @@ static void handle_event(const SDL_Event *event)
             break;
         }
         if (simulation_screen() != SIM_HOUSE && event->key.keysym.sym != SDLK_p &&
-            event->key.keysym.sym != SDLK_ESCAPE) {
+            event->key.keysym.sym != SDLK_ESCAPE && event->key.keysym.sym != SDLK_F5 &&
+            event->key.keysym.sym != SDLK_F9) {
             int key = event->key.keysym.sym;
-            if (simulation_screen() == SIM_PAREDAO && key >= '1' && key <= '3') {
-                simulation_vote(key-'1');
-            } else if (key == 13 || key == SDLK_SPACE) {
-                if (simulation_screen() == SIM_WINNER) simulation_init(2002);
-                else simulation_dismiss();
-            }
+            paredao_screen_key(key);
             break;
         }
         switch (event->key.keysym.sym) {
@@ -458,16 +457,10 @@ static void handle_event(const SDL_Event *event)
         case 1073741903: house_view_pan(1,0); break;
         case 1073741906: house_view_pan(0,-1); break;
         case 1073741905: house_view_pan(0,1); break;
-        case 9: {
-            GameState *g = game_get_state();
-            for (int k = 1; k <= g->participant_count; k++) {
-                int id = (g->active_participant_id+k)%g->participant_count;
-                if (game_is_participant_active(id)) { g->active_participant_id = id; break; }
-            }
-            house_input_init(); house_view_follow(); break;
-        }
+        case 9: house_view_follow(); break;
         case 'c': case 'd': case 'b': case 't': case 'a': {
-            int id = game_get_state()->active_participant_id;
+            if(simulation_watching())break;
+            int id = simulation_player();
             int key = event->key.keysym.sym;
             autonomy_order(id, key == 'c' ? 0 : key == 'd' ? 1 : key == 'b' ? 2 : key == 't' ? 3 : 4);
             log_event("Ordem para %s", game_get_state()->participants[id].name);
@@ -508,29 +501,17 @@ static void handle_event(const SDL_Event *event)
             }
             if (!pressed) break;
             if (simulation_screen() != SIM_HOUSE) {
-                if (simulation_screen() == SIM_WINNER) simulation_init(2002);
-                else simulation_dismiss();
+                paredao_screen_click(mx,my);
                 break;
             }
-            GameState *g = game_get_state();
             if (my >= 368) {
-                if (mx >= 120 && mx < 311 && my >= 431 && my < 449) {
-                    int action = (mx-120)/38;
-                    autonomy_order(g->active_participant_id, action);
-                }
+                if (!simulation_watching() && mx >= 120 && mx < 311 && my >= 431 && my < 449)
+                    autonomy_order(simulation_player(), (mx-120)/38);
                 break;
             }
-            if (my < 38) break;
             audio_event(AUDIO_EV_CLICK);
-            Participant *clicked = house_input_at(mx, my);
-            if (clicked) house_input_click(mx, my);
-            else {
-                int x, y;
-                if (house_view_unproject(mx,my,&x,&y)) {
-                    autonomy_walk(g->active_participant_id, x, y);
-                    log_event("%s vai para (%d,%d)", g->participants[g->active_participant_id].name, x, y);
-                }
-            }
+            if(event->button.button==3)house_input_close();
+            else house_input_click(mx,my);
 
         }
         break;

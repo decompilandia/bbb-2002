@@ -16,44 +16,7 @@
 
 /* External string table from extracted/strings.txt */
 /* String IDs: 0=Menu Principal, 1=Créditos, 2=Menu de Escolha, etc. */
-static const struct {
-    int id;
-    const char *text;
-} STRING_TABLE[] = {
-    {0, "Menu Principal"},
-    {1, "Créditos"},
-    {2, "Menu de Escolha"},
-    {3, "Selecione um participante"},
-    {20, "Jogar"},
-    {21, "Continuar"},
-    {22, "Ajuda"},
-    {23, "Créditos"},
-    {24, "Sair"},
-    {25, "Voltar"},
-    {26, "Aceitar"},
-    {30, "Prova do Líder"},
-    {40, "Voto do Líder"},
-    {50, "Voto do Grupo"},
-    {60, "Votação do Público"},
-    {70, "OK"},
-    {311, "Jogo Pausado"},
-    {328, "Menu"},
-    {329, "Opções"},
-    {330, "Abandonar Jogo"},
-    {331, "Sair do Jogo"},
-    {332, "Continuar Jogo"},
-    {333, "Deseja realmente abandonar o jogo?"},
-    {334, "Deseja realmente sair do jogo?"},
-    {335, "Sim"},
-    {336, "Não"},
-    {337, "Opções"},
-    {338, "Duração do Dia"},
-    {340, "Volume"},
-    {342, "Voltar"},
-    {349, "Ajuda"},
-    {350, "Menu"},
-    {-1, NULL}
-};
+#include "original_strings.h"
 
 /* Main menu items (ids 20-24) */
 static MenuItem main_menu_items[] = {
@@ -299,9 +262,9 @@ void menu_render(void)
     } else if (g_menu.state == MENU_STATE_HELP) {
         centered("COMO JOGAR", 155, 0xff2c, 2);
         const char *help[] = {
-            "Clique em um participante para selecionar.",
+            "Voce controla o participante escolhido.",
             "Depois, clique no chao para caminhar",
-            "Outro participante: seleciona. T: conversar.",
+            "Clique nas pessoas ou objetos para agir.",
             "C: comer  D: dormir  B: banho  A: piscina",
             "Espaco: pausa   + / -: velocidade",
             "F5: salvar   F9: carregar   P: foto",

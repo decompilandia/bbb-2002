@@ -16,6 +16,10 @@
 typedef struct {
     int8_t affinity[RELATIONS_MAX_PARTICIPANTS][RELATIONS_MAX_PARTICIPANTS];
     bool allied[RELATIONS_MAX_PARTICIPANTS][RELATIONS_MAX_PARTICIPANTS];
+    /* Zero means none; stored participant indices are offset by one. */
+    uint8_t love[GAME_MAX_PARTICIPANTS];
+    uint8_t conspiracy[GAME_MAX_PARTICIPANTS];
+    uint8_t witnessed[GAME_MAX_PARTICIPANTS][GAME_MAX_PARTICIPANTS];
 } Relations;
 
 bool relations_init(void);

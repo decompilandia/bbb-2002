@@ -2,6 +2,13 @@
 #include "house_input.h"
 #include "game.h"
 #include "house_view.h"
+#include "simulation.h"
+#include "autonomy.h"
+#include "house_objects.h"
+#include "menu.h"
+#include "font.h"
+#include "window.h"
+#include "eventlog.h"
 #include <string.h>
 
 static Participant *g_selected = NULL;
@@ -32,6 +39,7 @@ Participant *house_input_at(int x, int y) {
 }
 
 void house_input_init(void) {
+    house_input_close();
     g_selected = NULL;
     memset(&g_log, 0, sizeof(g_log));
 }
@@ -40,31 +48,77 @@ void house_input_shutdown(void) {
     house_input_init();
 }
 
-void house_input_click(int x, int y) {
-    GameState *gs = game_get_state();
-    if (!gs) return;
-
-    Participant *clicked = house_input_at(x, y);
-
-    if (clicked) {
-        g_selected = clicked;
-        gs->active_participant_id = (int)(clicked-gs->participants);
-        house_view_follow();
+static int target=-1, object=-1, actions[16], count;
+static bool conspiracy;
+void house_input_close(void) { target=object=-1; count=0; conspiracy=false; }
+bool house_input_menu_open(void) { return count>0; }
+int house_input_target(void) { return target; }
+static bool act(int row) {
+    int player=simulation_player();
+    if(row<0 || row>=count)return false;
+    if(conspiracy) {
+        autonomy_interact(player,target,388,actions[row]); house_input_close(); return true;
+    }
+    int action=actions[row];
+    if(action==388) {
+        conspiracy=true; count=0;
+        for(int i=0;i<12;i++)if(game_is_participant_active(i)&&i!=player&&i!=target)actions[count++]=i;
+        return true;
+    }
+    if(target>=0)autonomy_interact(player,target,action,-1);
+    else {
+        const HouseObject *o=&house_objects[object];
+        autonomy_object(player,action,o->x,o->y-12);
+    }
+    house_input_close(); return true;
+}
+void house_input_render(void) {
+    if(!count)return;
+    window_draw_rect(388,43,244,34+count*21,0x0868);
+    window_draw_rect(388,43,244,2,0xff6a);
+    const char *title=conspiracy?menu_get_string(394):target>=0?game_get_participant(target)->name:house_objects[object].name;
+    font_draw_text(title,398,53,0xff6a,1);
+    font_draw_text("X",614,53,0xffff,1);
+    for(int i=0;i<count;i++) {
+        const char *text=conspiracy?game_get_participant(actions[i])->name:menu_get_string(actions[i]);
+        window_draw_rect(396,76+i*21,228,19,0x19ad);
+        bool enabled=conspiracy || target<0 || autonomy_action_available(simulation_player(),target,actions[i]);
+        font_draw_text(text,403,80+i*21,enabled?0xffff:0x7bef,1);
     }
 }
-
-/* Compatibility entry point. Movement belongs exclusively to walk_update. */
+void house_input_click(int x, int y) {
+    if(simulation_screen()!=SIM_HOUSE || simulation_watching())return;
+    if(count && x>=388 && x<632 && y>=43 && y<77+count*21) {
+        if(y>=76) {
+            int row=(y-76)/21;
+            if(conspiracy || target<0 || (row<count && autonomy_action_available(simulation_player(),target,actions[row])))act(row);
+        } else house_input_close();
+        return;
+    }
+    house_input_close();
+    if(y<HOUSE_SCENE_TOP || y>=HOUSE_SCENE_BOTTOM)return;
+    Participant *clicked=house_input_at(x,y);
+    if(clicked && clicked->id!=simulation_player()) {
+        g_selected=clicked; target=clicked->id;
+        for(int id=380;id<=392;id++)actions[count++]=id;
+        return;
+    }
+    float scale=house_view_scale();
+    for(int i=house_objects_count-1;i>=0;i--) {
+        int sx,sy; house_view_project(house_objects[i].x,house_objects[i].y,&sx,&sy);
+        if(x>=sx-42*scale && x<sx+42*scale && y>=sy-60*scale && y<sy+10*scale) {
+            object=i;
+            for(int j=0;j<5 && house_objects[i].actions[j];j++)actions[count++]=house_objects[i].actions[j];
+            return;
+        }
+    }
+    int wx,wy;
+    if(house_view_unproject(x,y,&wx,&wy)) {
+        autonomy_walk(simulation_player(),wx,wy);
+        eventlog_addf(game_get_day(),6,"%s: caminhar",game_get_participant(simulation_player())->name);
+    }
+}
 void house_input_update(float dt) { (void)dt; }
-
-Participant *house_input_selected(void) {
-    return g_selected;
-}
-
-HouseInputLog *house_input_get_log(void) {
-    return &g_log;
-}
-
-void house_input_clear_log(void) {
-    g_log.count = 0;
-    g_log.head = 0;
-}
+Participant *house_input_selected(void) { return g_selected; }
+HouseInputLog *house_input_get_log(void) { return &g_log; }
+void house_input_clear_log(void) { g_log.count=0; g_log.head=0; }

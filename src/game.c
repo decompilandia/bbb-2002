@@ -4,6 +4,7 @@
  */
 
 #include "game.h"
+#include "roster.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -67,7 +68,6 @@ void game_shutdown(void)
  */
 void game_start_new(void)
 {
-    static const char *names[12] = {"Adriano","Alessandra","Andre","Bruno","Caetano","Cristina","Estela","Helena","Kleber Bambam","Serginho","Vanessa","Xaiane"};
     game_init();
     g_game.active_participant_id = 0;
     static const int spawn[12][2] = {
@@ -76,7 +76,7 @@ void game_start_new(void)
         {372,203},{435,240},{200,205},{280,151}
     };
     for (int i = 0; i < 12; i++) {
-        int id = game_add_participant(names[i]);
+        int id = game_add_participant(roster_get(i)->name);
         if (id >= 0) {
             g_game.participants[id].x = spawn[i][0];
             g_game.participants[id].y = spawn[i][1];
@@ -89,7 +89,7 @@ void game_start_new(void)
  */
 bool game_is_paredao_day(void)
 {
-    return (g_game.current_day % PAREDAO_DAY_INTERVAL) == 0;
+    return game_get_day_of_week() == 0;
 }
 
 /*
@@ -97,7 +97,7 @@ bool game_is_paredao_day(void)
  */
 int game_get_day_of_week(void)
 {
-    return ((g_game.current_day - 1) % 7);
+    return ((g_game.current_day + 1) % 7);
 }
 
 /*
@@ -465,7 +465,7 @@ void game_simulate_week(void)
     /* Add participants */
     printf("[DAY 1] Adding participants:\n");
     for (int i = 0; i < name_count; i++) {
-        int id = game_add_participant(names[i]);
+        int id = game_add_participant(roster_get(i)->name);
         printf("  - %s (ID=%d)\n", names[i], id);
     }
     printf("\n");

@@ -1,4 +1,5 @@
-/* Single simulation clock and state for the SDL window, --play and --season. */
+/* Player-centred flow evidenced by STRINGS 2..15, 30..64, 80..219, 220..223.
+ * Scheduling and probability formulas are documented reconstructions. */
 #include "simulation.h"
 #include "game.h"
 #include "fsm.h"
@@ -6,11 +7,13 @@
 #include "walk.h"
 #include "daycycle.h"
 #include "relations.h"
-#include "prova.h"
 #include "eventlog.h"
 #include "audio_events.h"
 #include "house_input.h"
 #include "house_view.h"
+#include "menu.h"
+#include "roster.h"
+#include "publicvote.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -18,200 +21,300 @@
 
 static struct {
     Needs needs[GAME_MAX_PARTICIPANTS];
-    int leader, indicated, eliminated, week;
+    int leader, indicated, group, eliminated, week, player, selected, stage, winner;
+    int trait[16], ball[16], popularity[16], ballots[16], percent[16];
+    int player_vote;
     unsigned seed;
-    bool public_voted;
+    bool watching, final;
+    int ranking[16];
     SimulationScreen screen;
-    char message[160];
+    char message[180];
 } sim;
 static bool initialized;
-
 static void report(const char *fmt, ...) {
     char msg[256]; va_list ap; va_start(ap, fmt);
     vsnprintf(msg, sizeof msg, fmt, ap); va_end(ap);
-    eventlog_add(game_get_day(), (int)(daycycle_get_time()/10.0f+6)%24, msg);
+    eventlog_add(game_get_day(), (int)(daycycle_get_time()/10+6)%24, msg);
     printf("[BBB] Dia %d: %s\n", game_get_day(), msg);
 }
-static void notice(SimulationScreen screen, const char *fmt, ...) {
-    va_list ap; va_start(ap, fmt);
-    vsnprintf(sim.message, sizeof sim.message, fmt, ap); va_end(ap);
-    sim.screen = screen;
+static void notice(SimulationScreen screen, int string_id) {
+    sim.screen = screen; sim.stage = 0;
+    snprintf(sim.message, sizeof sim.message, "%s", menu_get_string(string_id));
     report("%s", sim.message);
 }
-static int least_liked(int who, int exclude) {
-    GameState *g = game_get_state(); int result = -1, score = 1000;
-    for (int i = 0; i < g->participant_count; i++) {
-        if (!game_is_participant_active(i) || i == who || i == exclude) continue;
-        int a = relations_get_affinity(who, i);
-        if (a < score) { score = a; result = i; }
-    }
-    return result;
-}
-static void form_paredao(void) {
+static void message(int id) { snprintf(sim.message,sizeof sim.message,"%s",menu_get_string(id)); }
+static int least_liked(int who, int exclude, bool group) {
+    int best = -1, score = 1000;
     GameState *g = game_get_state();
-    int nom[3], n = 0, ballots[GAME_MAX_PARTICIPANTS] = {0};
-    if (game_get_alive_count() == 2) {
-        for (int i = 0; i < g->participant_count; i++)
-            if (game_is_participant_active(i)) nom[n++] = i;
-    } else {
-        if (!game_is_participant_active(sim.indicated))
-            sim.indicated = least_liked(sim.leader, -1);
-        nom[n++] = sim.indicated;
-        for (int i = 0; i < g->participant_count; i++) {
-            if (!game_is_participant_active(i)) continue;
-            int vote = least_liked(i, sim.leader);
-            if (vote >= 0 && vote != sim.indicated) ballots[vote]++;
-        }
-        while (n < 3 && n < game_get_alive_count()-1) {
-            int best = -1;
-            for (int i = 0; i < g->participant_count; i++) {
-                if (!game_is_participant_active(i) || i == sim.leader) continue;
-                bool duplicate = false;
-                for (int j = 0; j < n; j++) if (nom[j] == i) duplicate = true;
-                if (!duplicate && (best < 0 || ballots[i] > ballots[best])) best = i;
-            }
-            if (best < 0) break;
-            nom[n++] = best;
-        }
-    }
-    if (n < 2) return;
-    sim.public_voted = false;
-    game_start_voting(nom[0], nom[1], n > 2 ? nom[2] : -1);
-    /* Existing relations drive the automatic house vote; the player can add
-       one public vote from the Paredao screen. Every active activity can vote. */
     for (int i = 0; i < g->participant_count; i++) {
-        if (!game_is_participant_active(i)) continue;
-        int vote = relations_vote_paredao(i, nom, n);
-        if (vote == i || vote < 0) {
-            for (int j = 0; j < n; j++) if (nom[j] != i) { vote = nom[j]; break; }
-        }
-        game_cast_vote(i, vote);
+        if (!game_is_participant_active(i) || i == who || i == exclude || (group && i == sim.indicated)) continue;
+        int a = relations_get_affinity(who, i);
+        if(group && relations_get_state()->conspiracy[who]==i+1)a-=200;
+        if (a < score) { score = a; best = i; }
     }
+    return best;
+}
+static void assign_balls(void) {
+    int choices[12]; for (int i = 0; i < 12; i++) choices[i] = i;
+    /* The player's chosen ball is kept; every housemate takes a different ball. */
+    int ball = sim.ball[sim.player];
+    choices[ball] = choices[0]; choices[0] = ball;
+    for (int i = 11; i > 1; i--) {
+        int j = 1+rand()%i, temp = choices[i]; choices[i] = choices[j]; choices[j] = temp;
+    }
+    int next = 1;
+    for (int i = 0; i < 12; i++) if (i != sim.player) sim.ball[i] = choices[next++];
+}
+static void open_envelope(void) {
+    int alive[12], count = 0;
+    for (int i = 0; i < 12; i++) if (game_is_participant_active(i)) alive[count++] = i;
+    unsigned draw = sim.seed*1664525u + (unsigned)sim.week*1013904223u;
+    sim.leader = alive[(draw >> 8) % (unsigned)count];
+    sim.stage = 2; message(33);
+    report("%s %s - %s", sim.message, game_get_state()->participants[sim.leader].name,
+           menu_get_string(102+sim.ball[sim.leader]));
+}
+static void start_public(void) {
+    GameState *g = game_get_state();
+    sim.final = game_get_alive_count() == 3;
+    if (sim.final) {
+        int ids[3], n=0;
+        for (int i=0;i<g->participant_count;i++) if (game_is_participant_active(i)) ids[n++]=i;
+        game_start_voting(ids[0],ids[1],ids[2]);
+    } else game_start_voting(sim.indicated,sim.group,-1);
+    memset(sim.percent,0,sizeof sim.percent);
+    notice(SIM_PAREDAO, sim.final ? 347 : 61);
     audio_event(AUDIO_EV_PAREDAO_FORMED);
-    notice(SIM_PAREDAO, "Paredao: %s / %s%s%s", g->participants[nom[0]].name,
-           g->participants[nom[1]].name, n > 2 ? " / " : "",
-           n > 2 ? g->participants[nom[2]].name : "");
+}
+static void count_group(void) {
+    GameState *g = game_get_state();
+    memset(sim.ballots,0,sizeof sim.ballots);
+    for (int i=0;i<g->participant_count;i++) {
+        if (!game_is_participant_active(i)) continue;
+        int vote = i == sim.player && !sim.watching ? sim.player_vote : least_liked(i,sim.leader,true);
+        if (vote >= 0) { sim.ballots[vote]++; report("Voto do Grupo: %s -> %s",g->participants[i].name,g->participants[vote].name); }
+    }
+    sim.group = -1;
+    for (int i=0;i<g->participant_count;i++) {
+        if (!game_is_participant_active(i) || i==sim.leader || i==sim.indicated) continue;
+        if (sim.group < 0 || sim.ballots[i]>sim.ballots[sim.group] ||
+            (sim.ballots[i]==sim.ballots[sim.group] && relations_get_affinity(sim.leader,i)<relations_get_affinity(sim.leader,sim.group))) sim.group=i;
+    }
+    sim.stage=2; message(53);
+    report("%s - %s %s",sim.message,menu_get_string(54),g->participants[sim.group].name);
+}
+static void public_result(void) {
+    GameState *g = game_get_state();
+    float weights[3];
+    for (int j=0;j<g->voting.nominee_count;j++) {
+        int id=g->voting.nominees[j];
+        weights[j] = sim.final ? 101-sim.popularity[id] : sim.popularity[id]+1;
+    }
+    publicvote_run(sim.seed+(unsigned)sim.week*7919u,g->voting.nominees,g->voting.nominee_count,weights);
+    int voted=publicvote_eliminated();
+    for (int j=0;j<g->voting.nominee_count;j++) {
+        int id=g->voting.nominees[j]; sim.percent[id]=publicvote_percent(id);
+        g->participants[id].votes_received=(uint16_t)sim.percent[id];
+    }
+    g->voting.votes_cast=100;
+    if (sim.final) {
+        sim.winner=voted; sim.ranking[voted]=1;
+        int second=-1, third=-1;
+        for(int j=0;j<3;j++) {
+            int id=g->voting.nominees[j];
+            if(id==voted) continue;
+            if(second<0 || sim.percent[id]>sim.percent[second]) { third=second; second=id; }
+            else third=id;
+        }
+        sim.ranking[second]=2; sim.ranking[third]=3;
+        game_remove_participant(second); game_remove_participant(third);
+        g->voting.elimination_active=false;
+        notice(SIM_WINNER,64); report("%s %s",sim.message,g->participants[voted].name);
+        audio_event(AUDIO_EV_WINNER); return;
+    } else {
+        sim.eliminated=game_resolve_elimination();
+        sim.ranking[sim.eliminated]=game_get_alive_count()+1;
+    }
+    audio_event(AUDIO_EV_ELIMINATION);
+    notice(SIM_RESULT,63);
+    report("%s %s (%d%%)",sim.message,g->participants[sim.eliminated].name,sim.percent[sim.eliminated]);
 }
 static void scheduled(DaycycleEvent ev, int day, DayPhase phase, void *user) {
     (void)phase; (void)user;
-    if (game_get_alive_count() <= 1) return;
-    GameState *g = game_get_state();
-    switch (ev) {
+    if (game_get_alive_count()<=1) return;
+    switch(ev) {
     case DAYCYCLE_EVENT_LEADER_CHALLENGE:
-        sim.indicated = -1;
-        sim.leader = prova_run(sim.seed + (unsigned)sim.week*97, true);
-        notice(SIM_PROVA, "%s venceu a prova do lider!", g->participants[sim.leader].name);
-        break;
+        sim.indicated=sim.group=-1; sim.player_vote=-1;
+        if (game_get_alive_count()==3) { start_public(); break; }
+        memset(relations_get_state()->conspiracy,0,sizeof relations_get_state()->conspiracy);
+        sim.leader=-1; assign_balls(); notice(SIM_PROVA,34); break;
     case DAYCYCLE_EVENT_NOMINATION:
-        if (!game_is_participant_active(sim.leader)) sim.leader = prova_run(sim.seed + sim.week*97, true);
-        sim.indicated = least_liked(sim.leader, -1);
-        notice(SIM_NOMINATION, "%s indica %s", g->participants[sim.leader].name,
-               g->participants[sim.indicated].name);
-        break;
-    case DAYCYCLE_EVENT_PAREDAO: form_paredao(); break;
+        if (sim.leader<0 || sim.final) break;
+        notice(SIM_NOMINATION,sim.leader==sim.player && !sim.watching ? 42 : 41); break;
+    case DAYCYCLE_EVENT_PAREDAO:
+        if (sim.final) break;
+        notice(SIM_GROUP,sim.watching ? 52 : 51); break;
     case DAYCYCLE_EVENT_ELIMINATION:
-        if (day < 7 || !game_is_voting_active()) break;
-        sim.eliminated = game_resolve_elimination();
-        if (sim.eliminated < 0) break;
-        audio_event(AUDIO_EV_ELIMINATION);
-        notice(SIM_RESULT, "Semana %d: Eliminado=%s | %d na casa", sim.week,
-               g->participants[sim.eliminated].name, game_get_alive_count());
-        house_input_init();
-        if (!game_is_participant_active(g->active_participant_id)) {
-            for (int i = 0; i < g->participant_count; i++)
-                if (game_is_participant_active(i)) { g->active_participant_id = i; break; }
-        }
-        sim.week++;
-        sim.leader = -1; sim.indicated = -1;
+        if (day>1 && game_is_voting_active()) public_result();
         break;
     default: break;
     }
 }
 void simulation_init(unsigned seed) {
-    srand(seed); memset(&sim, 0, sizeof sim);
-    sim.seed = seed; sim.leader = sim.indicated = sim.eliminated = -1; sim.week = 1;
-    game_start_new(); eventlog_init(); relations_init();
-    GameState *g = game_get_state();
-    for (int i = 0; i < g->participant_count; i++) {
+    srand(seed); memset(&sim,0,sizeof sim);
+    sim.seed=seed; sim.leader=sim.indicated=sim.group=sim.eliminated=sim.winner=-1;
+    sim.week=1; sim.player=sim.selected=0; sim.player_vote=-1;
+    game_start_new(); eventlog_init(); relations_init(); publicvote_init();
+    GameState *g=game_get_state();
+    for(int i=0;i<g->participant_count;i++) {
         needs_init(&sim.needs[i]);
-        sim.needs[i].hunger -= (i*7)%24;
-        sim.needs[i].sleep -= (i*11)%28;
-        sim.needs[i].fun -= (i*13)%23;
-        for (int j = i+1; j < g->participant_count; j++)
-            relations_set_affinity(i, j, rand()%61-30);
+        sim.needs[i].acceptance=40+roster_attribute(i,ATTR_CHARISMA)*5;
+        sim.needs[i].fun=40+roster_attribute(i,ATTR_HUMOR)*5;
+        sim.trait[i]=i; sim.ball[i]=i;
+        sim.popularity[i]=45+roster_attribute(i,ATTR_CHARACTER)*2;
+        for(int j=i+1;j<g->participant_count;j++) relations_set_affinity(i,j,rand()%61-30);
     }
-    daycycle_init(); daycycle_register_callback(scheduled, NULL);
+    daycycle_init(); daycycle_register_callback(scheduled,NULL);
     walk_reset(); autonomy_reset(); fsm_init(); fsm_bind_needs(sim.needs);
-    house_input_init(); house_view_follow(); initialized = true;
-    report("Casa aberta! C/D/B/T: comer, dormir, banho, conversar. +/-: velocidade");
+    house_input_init(); house_view_follow(); initialized=true;
+    notice(SIM_SELECT,3);
 }
-void simulation_shutdown(void) { initialized = false; fsm_bind_needs(NULL); }
+void simulation_shutdown(void) { initialized=false; fsm_bind_needs(NULL); }
 void simulation_update(float dt) {
-    GameState *g = game_get_state();
-    if (!initialized || !g || g->paused || dt <= 0) return;
-    /* Bounded steps also prevent skipping a modal or an arrival at high speed. */
-    while (dt > 0.00001f && sim.screen == SIM_HOUSE && game_get_alive_count() > 1) {
-        float step = dt > .1f ? .1f : dt; dt -= step;
-        int day = g->current_day; DayPhase phase = g->current_phase;
+    GameState *g=game_get_state();
+    if(!initialized || g->paused || dt<=0) return;
+    while(dt>.00001f && sim.screen==SIM_HOUSE && game_get_alive_count()>1) {
+        float step=dt>.1f ? .1f : dt; dt-=step;
+        int day=g->current_day;
         fsm_update(step); walk_update(step); daycycle_update(step);
-        if (g->current_day != day) {
-            report("Amanheceu: dia %d, semana %d", g->current_day, sim.week);
-            audio_event(AUDIO_EV_DAY_CHANGE);
-        } else if (g->current_phase != phase) audio_event(AUDIO_EV_PHASE_CHANGE);
+        if(g->current_day!=day) {
+            report("Dia %d - semana %d",g->current_day,sim.week);
+            /* Recent conduct fades, in accordance with help strings 367/368. */
+            for (int i=0;i<12;i++) {
+                int baseline=45+roster_attribute(i,ATTR_CHARACTER)*2;
+                if (sim.popularity[i]<baseline) sim.popularity[i]++;
+                else if (sim.popularity[i]>baseline) sim.popularity[i]--;
+            }
+        }
     }
 }
+bool simulation_eligible(int id) {
+    if(!game_is_participant_active(id)) return false;
+    if(sim.screen==SIM_SELECT) return true;
+    if(sim.screen==SIM_NOMINATION) return sim.stage==0 && sim.leader==sim.player && !sim.watching && id!=sim.leader;
+    if(sim.screen==SIM_GROUP) return sim.stage==0 && !sim.watching && id!=sim.player && id!=sim.leader && id!=sim.indicated;
+    return false;
+}
+bool simulation_choose(int id) {
+    if(!simulation_eligible(id)) return false;
+    if(sim.screen==SIM_SELECT) { sim.selected=id; return true; }
+    if(sim.screen==SIM_NOMINATION) {
+        sim.indicated=id; sim.stage=1; message(43);
+        report("%s %s",sim.message,game_get_state()->participants[id].name); return true;
+    }
+    sim.player_vote=id; sim.stage=1; message(52); report("Seu voto: %s",game_get_state()->participants[id].name); return true;
+}
+bool simulation_profile(int ball) {
+    if(sim.screen!=SIM_PROFILE || sim.stage!=0 || ball<0 || ball>=12) return false;
+    sim.ball[sim.player]=ball; sim.trait[sim.player]=ball; sim.stage=1; message(90+ball);
+    report("Perfil: %s - %s",game_get_state()->participants[sim.player].name,sim.message); return true;
+}
+bool simulation_vote(int id) { return sim.screen==SIM_GROUP && simulation_choose(id); }
 void simulation_dismiss(void) {
-    if (sim.screen == SIM_WINNER) return;
-    sim.screen = SIM_HOUSE;
-    if (game_get_alive_count() == 1) {
-        int w = simulation_winner();
-        notice(SIM_WINNER, "VENCEDOR: %s", game_get_state()->participants[w].name);
-        audio_event(AUDIO_EV_WINNER);
+    switch(sim.screen) {
+    case SIM_SELECT:
+        sim.player=sim.selected; game_get_state()->active_participant_id=sim.player;
+        notice(SIM_PROFILE,81); break;
+    case SIM_PROFILE:
+        if(sim.stage!=1) return;
+        assign_balls(); sim.screen=SIM_HOUSE; house_view_follow(); report("Voce entrou na casa: %s",game_get_state()->participants[sim.player].name); break;
+    case SIM_PROVA:
+        if(sim.stage==0) { sim.stage=1; message(32); }
+        else if(sim.stage==1) open_envelope();
+        else sim.screen=SIM_HOUSE;
+        break;
+    case SIM_NOMINATION:
+        if(sim.stage==0) {
+            if(sim.leader==sim.player && !sim.watching) return;
+            sim.indicated=least_liked(sim.leader,-1,false); sim.stage=1; message(43);
+            report("%s %s",sim.message,game_get_state()->participants[sim.indicated].name);
+        } else sim.screen=SIM_HOUSE;
+        break;
+    case SIM_GROUP:
+        if(sim.stage==0) {
+            if(!sim.watching) return;
+            sim.stage=1; message(52);
+        } else if(sim.stage==1) count_group();
+        else start_public();
+        break;
+    case SIM_PAREDAO: sim.screen=SIM_HOUSE; break;
+    case SIM_RESULT:
+        sim.week++;
+        if(game_get_alive_count()==1) { notice(SIM_WINNER,64); audio_event(AUDIO_EV_WINNER); }
+        else if(sim.eliminated==sim.player && !sim.watching) notice(SIM_GAMEOVER,223);
+        else sim.screen=SIM_HOUSE;
+        break;
+    case SIM_GAMEOVER: sim.watching=true; sim.screen=SIM_HOUSE; report("Acompanhando a temporada apos eliminacao; seu participante permanece o mesmo."); break;
+    default: break;
     }
 }
-bool simulation_vote(int nominee) {
-    GameState *g = game_get_state();
-    if (sim.screen != SIM_PAREDAO || sim.public_voted || nominee < 0 || nominee >= g->voting.nominee_count) return false;
-    if (game_cast_vote(-1, g->voting.nominees[nominee]) != 0) return false;
-    sim.public_voted = true; report("Voto do publico registrado"); return true;
+void simulation_auto(void) {
+    if(sim.screen==SIM_PROFILE && sim.stage==0) { simulation_profile(3); return; }
+    if((sim.screen==SIM_NOMINATION || sim.screen==SIM_GROUP) && sim.stage==0) {
+        for(int i=0;i<12;i++) if(simulation_eligible(i)) { simulation_choose(i); return; }
+    }
+    simulation_dismiss();
 }
 SimulationScreen simulation_screen(void) { return sim.screen; }
 const char *simulation_message(void) { return sim.message; }
 Needs *simulation_needs(void) { return sim.needs; }
+int simulation_stage(void) { return sim.stage; }
+int simulation_selected(void) { return sim.selected; }
+int simulation_player(void) { return sim.player; }
+bool simulation_watching(void) { return sim.watching; }
+int simulation_trait(int id) { return id>=0 && id<16 ? sim.trait[id] : 0; }
+int simulation_ball(int id) { return id>=0 && id<16 ? sim.ball[id] : 0; }
+int simulation_popularity(int id) { return id>=0 && id<16 ? sim.popularity[id] : 0; }
+void simulation_popularity_add(int id,int delta) { if(id>=0 && id<16) { sim.popularity[id]+=delta; if(sim.popularity[id]<0) sim.popularity[id]=0; if(sim.popularity[id]>100) sim.popularity[id]=100; } }
+int simulation_group_votes(int id) { return id>=0 && id<16 ? sim.ballots[id] : 0; }
+int simulation_percent(int id) { return id>=0 && id<16 ? sim.percent[id] : 0; }
+int simulation_indicated(void) { return sim.indicated; }
+int simulation_group(void) { return sim.group; }
+bool simulation_final(void) { return sim.final; }
+int simulation_position(int id) { return id>=0 && id<16 ? sim.ranking[id] : 0; }
 int simulation_leader(void) { return sim.leader; }
 int simulation_eliminated(void) { return sim.eliminated; }
 int simulation_week(void) { return sim.week; }
 int simulation_winner(void) {
-    if (game_get_alive_count() != 1) return -1;
-    for (int i = 0; i < game_get_state()->participant_count; i++)
-        if (game_is_participant_active(i)) return i;
+    if(game_get_alive_count()!=1) return -1;
+    for(int i=0;i<12;i++) if(game_is_participant_active(i)) return i;
     return -1;
 }
-/* Optional versioned port extension; original-sized saves still load. */
+/* Versioned port extension; old extensions are deliberately not reinterpreted. */
 void simulation_save(FILE *fp) {
-    if (!initialized) return;
-    unsigned magic = 0x53494d31;
-    fwrite(&magic, sizeof magic, 1, fp); fwrite(&sim, sizeof sim, 1, fp);
-    fwrite(relations_get_state(), sizeof(Relations), 1, fp);
+    if(!initialized) return;
+    unsigned magic=0x53494d33, size=sizeof sim;
+    fwrite(&magic,4,1,fp); fwrite(&size,4,1,fp); fwrite(&sim,sizeof sim,1,fp);
+    fwrite(relations_get_state(),sizeof(Relations),1,fp);
 }
 void simulation_load(FILE *fp) {
-    if (!initialized) return;
-    unsigned magic = 0;
-    if (fread(&magic, sizeof magic, 1, fp) == 1 && magic == 0x53494d31) {
-        typeof(sim) restored; Relations rel;
-        if (fread(&restored, sizeof restored, 1, fp) == 1 &&
-            fread(&rel, sizeof rel, 1, fp) == 1) {
-            sim = restored; *relations_get_state() = rel;
-        }
+    unsigned magic=0,size=0; typeof(sim) restored; Relations rel;
+    bool ok=fread(&magic,4,1,fp)==1 && magic==0x53494d33 && fread(&size,4,1,fp)==1 && size==sizeof sim &&
+        fread(&restored,sizeof restored,1,fp)==1 && fread(&rel,sizeof rel,1,fp)==1;
+    if(ok && restored.screen>=0 && restored.screen<SIM_SCREEN_COUNT && restored.player>=0 && restored.player<12) {
+        sim=restored; *relations_get_state()=rel;
     } else {
-        sim.week = game_get_state()->participant_count - game_get_alive_count()+1;
-        for (int i = 0; i < GAME_MAX_PARTICIPANTS; i++) needs_init(&sim.needs[i]);
-        sim.leader = -1; sim.indicated = -1; sim.screen = SIM_HOUSE;
+        memset(&sim,0,sizeof sim); sim.seed=2002; sim.week=1;
+        sim.player=game_get_state()->active_participant_id;
+        if(sim.player<0 || sim.player>=12) sim.player=0;
+        sim.leader=sim.indicated=sim.group=sim.eliminated=-1;
+        sim.watching=!game_is_participant_active(sim.player);
+        for(int i=0;i<16;i++) { needs_init(&sim.needs[i]); sim.popularity[i]=50; sim.ball[i]=sim.trait[i]=i%12; }
+        if(game_get_alive_count()==1) sim.screen=SIM_WINNER;
     }
-    if (game_get_alive_count() == 1) {
-        sim.screen = SIM_WINNER;
-        snprintf(sim.message, sizeof sim.message, "VENCEDOR: %s", game_get_state()->participants[simulation_winner()].name);
-    }
-    daycycle_restore(); walk_reset(); autonomy_reset(); house_input_init();
-    fsm_bind_needs(sim.needs);
+    initialized=true; game_get_state()->active_participant_id=sim.player;
+    int saved_tick=game_get_state()->day_tick;
+    daycycle_init(); daycycle_register_callback(scheduled,NULL);
+    game_get_state()->day_tick=saved_tick; daycycle_restore();
+    walk_reset(); fsm_init(); fsm_bind_needs(sim.needs); house_input_init();
 }

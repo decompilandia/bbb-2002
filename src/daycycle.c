@@ -54,25 +54,26 @@ static void trigger_scheduled(DayPhase phase)
     int day = (gs->current_day > 0) ? gs->current_day : 1;
 
     if (!triggered[DAYCYCLE_EVENT_LEADER_CHALLENGE] &&
-        day % 7 == 2 && phase == DAY_PHASE_MORNING) {
+        ((day == 1 && phase == DAY_PHASE_AFTERNOON) ||
+         (day > 7 && game_get_day_of_week() == 4 && phase == DAY_PHASE_MORNING))) {
         triggered[DAYCYCLE_EVENT_LEADER_CHALLENGE] = true;
         fire_event(DAYCYCLE_EVENT_LEADER_CHALLENGE);
     }
 
     if (!triggered[DAYCYCLE_EVENT_NOMINATION] &&
-        day % 7 == 4 && phase == DAY_PHASE_AFTERNOON) {
+        game_get_day_of_week() == 6 && phase == DAY_PHASE_AFTERNOON) {
         triggered[DAYCYCLE_EVENT_NOMINATION] = true;
         fire_event(DAYCYCLE_EVENT_NOMINATION);
     }
 
     if (!triggered[DAYCYCLE_EVENT_PAREDAO] &&
-        game_is_paredao_day() && phase == DAY_PHASE_EVENING) {
+        game_is_paredao_day() && phase == DAY_PHASE_AFTERNOON) {
         triggered[DAYCYCLE_EVENT_PAREDAO] = true;
         fire_event(DAYCYCLE_EVENT_PAREDAO);
     }
 
     if (!triggered[DAYCYCLE_EVENT_ELIMINATION] &&
-        !game_is_paredao_day() && day % 7 == 1 && phase == DAY_PHASE_NIGHT) {
+        day > 1 && game_get_day_of_week() == 2 && phase == DAY_PHASE_NIGHT) {
         triggered[DAYCYCLE_EVENT_ELIMINATION] = true;
         fire_event(DAYCYCLE_EVENT_ELIMINATION);
     }
@@ -135,6 +136,8 @@ void daycycle_restore(void)
     GameState *g = game_get_state();
     day_time = g ? (float)g->day_tick : 0;
     if (day_time < 0 || day_time >= DAY_SECONDS) day_time = 0;
+    set_phase(day_time>=180?DAY_PHASE_NIGHT:day_time>=120?DAY_PHASE_EVENING:
+              day_time>=60?DAY_PHASE_AFTERNOON:DAY_PHASE_MORNING);
 }
 
 void daycycle_update(float dt)

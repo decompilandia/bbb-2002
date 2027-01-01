@@ -11,6 +11,7 @@ static const char *NEED_NAMES[] = {"Hunger", "Sleep", "Hygiene", "Fun"};
 void needs_init(Needs *n)
 {
     /* Start with decent needs */
+    n->acceptance = 60.0f;
     n->hunger = 70.0f;
     n->sleep = 80.0f;
     n->hygiene = 75.0f;

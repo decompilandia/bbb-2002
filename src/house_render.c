@@ -8,6 +8,7 @@
 #include "rooms.h"
 #include "autonomy.h"
 #include "house_view.h"
+#include "house_objects.h"
 #include <math.h>
 #include <string.h>
 
@@ -50,13 +51,6 @@ static void shadow(int x, int y, bool selected) {
 
 /* Furniture from the original GRAPH bank. The floor/walls are the continuous
  * original TERRAIN/MAPS image; these are transparent, correctly scaled sprites. */
-static const struct { int sprite, x, y; } furniture[] = {
-    {13333,145,119}, {13335,177,106}, {13337,207,92},
-    {13349,250,151}, {13348,282,169},
-    {13321,346,148}, {13357,157,207}, {13358,180,215},
-    {13363,64,359}, {13340,330,232}, {13338,352,222},
-    {13344,309,212}, {13344,283,226}, {13339,457,270}
-};
 
 void house_render_frame(void) {
     if (!initialized) return;
@@ -75,10 +69,10 @@ void house_render_frame(void) {
         }
         order[k] = i;
     }
-    int props[sizeof furniture/sizeof furniture[0]], np = sizeof props/sizeof props[0];
+    int props[32], np = house_objects_count;
     for (int j = 0; j < np; j++) {
         int k = j;
-        while (k && furniture[props[k-1]].y > furniture[j].y) { props[k] = props[k-1]; k--; }
+        while (k && house_objects[props[k-1]].y > house_objects[j].y) { props[k] = props[k-1]; k--; }
         props[k] = j;
     }
     int prop = 0;
@@ -87,10 +81,10 @@ void house_render_frame(void) {
         int i = order[j];
         Participant *p = &gs->participants[i];
         bool selected = i == gs->active_participant_id;
-        while (prop < np && furniture[props[prop]].y <= p->y) {
+        while (prop < np && house_objects[props[prop]].y <= p->y) {
             int k = props[prop++], sx, sy;
-            house_view_project(furniture[k].x, furniture[k].y, &sx, &sy);
-            artwork_prop(furniture[k].sprite, sx, sy, scale);
+            house_view_project(house_objects[k].x, house_objects[k].y, &sx, &sy);
+            artwork_prop(house_objects[k].sprite, sx, sy, scale);
         }
         int sx, sy; house_view_project(p->x, p->y, &sx, &sy);
         shadow(sx, sy, selected);
@@ -109,8 +103,8 @@ void house_render_frame(void) {
     }
     while (prop < np) {
         int k = props[prop++], sx, sy;
-        house_view_project(furniture[k].x, furniture[k].y, &sx, &sy);
-        artwork_prop(furniture[k].sprite, sx, sy, scale);
+        house_view_project(house_objects[k].x, house_objects[k].y, &sx, &sy);
+        artwork_prop(house_objects[k].sprite, sx, sy, scale);
     }
     /* Light the floor, furniture and actors together; labels stay readable. */
     if (gs->current_phase == DAY_PHASE_NIGHT || gs->current_phase == DAY_PHASE_EVENING) {

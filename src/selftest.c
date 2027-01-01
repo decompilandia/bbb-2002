@@ -10,6 +10,7 @@
 #include "daycycle.h"
 #include "simulation.h"
 #include "autonomy.h"
+#include "roster.h"
 #include <math.h>
 #include "object.h"
 #include "diary.h"
@@ -113,7 +114,7 @@ int selftest_run(void) {
     test_assert(game_get_alive_count() == alive_before_elim - 1, "alive count after elimination");
 
     /* 8. Save game */
-    Save_MakeFilename(save_path, sizeof(save_path), ".");
+    snprintf(save_path, sizeof save_path, "/tmp/bbb-selftest.sav");
     test_assert(Save_Save(save_path) == 1, "save game");
 
     /* Capture state before load */
@@ -324,93 +325,105 @@ int selftest_run(void) {
         publicvote_shutdown();
     }
 
-    /* Live window integration: exercise the same step as SDL and CLI. */
+    /* Player flow and calendar, shared by SDL and the headless policy. */
     simulation_init(2002);
-    GameState *g = game_get_state();
-    int x[GAME_MAX_PARTICIPANTS], y[GAME_MAX_PARTICIPANTS];
-    for (int i = 0; i < g->participant_count; i++) { x[i] = g->participants[i].x; y[i] = g->participants[i].y; }
-    for (int i = 0; i < 30; i++) simulation_update(.1f);
-    int moved = 0;
-    for (int i = 0; i < g->participant_count; i++)
-        if (x[i] != g->participants[i].x || y[i] != g->participants[i].y) moved++;
-    test_assert(moved >= 10, "autonomia move todos, independente da selecao");
-    Needs *live = simulation_needs();
-    autonomy_walk(0, 300, 300);
-    g->paused = true; int old_tick = g->day_tick, old_x = g->participants[0].x;
-    float hunger = live[0].hunger;
-    simulation_update(40);
-    test_assert(g->day_tick == old_tick && g->participants[0].x == old_x && live[0].hunger == hunger,
-                "pausa congela relogio, movimento e necessidades");
-    g->paused = false;
-    /* Eating changes only this actor, and only after walking to the kitchen. */
-    g->participants[0].x = 24; g->participants[0].y = 340; walk_reset();
-    live[0].hunger = 20; autonomy_order(0, 0);
-    simulation_update(.1f);
-    test_assert(live[0].hunger <= 20 && g->participants[0].state == PARTICIPANT_STATE_WALKING,
-                "comida nao recupera necessidade antes da chegada");
-    for (int i = 0; i < 100; i++) simulation_update(.1f);
-    test_assert(live[0].hunger > 35 && g->participants[0].room_id == ROOM_COZINHA,
-                "ordem de comer vai a cozinha e recupera barra real");
-    test_assert(fsm_get_character_state(0) == (int)g->participants[0].state,
-                "FSM e render usam o mesmo participante");
-    live[0].hygiene = 20; autonomy_order(0, 2);
-    for (int i = 0; i < 120; i++) simulation_update(.1f);
-    test_assert(live[0].hygiene > 40 && g->participants[0].room_id == ROOM_BANHO,
-                "ordem de banho usa banheiro e recupera higiene");
-    live[0].sleep = 20; autonomy_order(0, 1);
-    for (int i = 0; i < 120; i++) simulation_update(.1f);
-    test_assert(live[0].sleep > 40 && g->participants[0].room_id == ROOM_QUARTO,
-                "ordem de dormir usa quarto e recupera descanso");
-    int affinity = relations_get_affinity(0,1);
-    autonomy_order(0, 3);
-    for (int i = 0; i < 120; i++) simulation_update(.1f);
-    test_assert(relations_get_affinity(0,1) > affinity,
-                "conversa presencial altera relacao dos atores visiveis");
-    simulation_init(2002); /* Restart must retain weekly callbacks. */
-    int screens[6] = {0}, live_eliminations = 0, calendar_ok = 1, frozen_ok = 1, vote_ok = 1;
-    for (int tick = 0; tick < 5000 && simulation_screen() != SIM_WINNER; tick++) {
+    GameState *g=game_get_state();
+    test_assert(simulation_screen()==SIM_SELECT && game_get_alive_count()==12,
+                "novo jogo exige escolher um dos 12 participantes originais");
+    test_assert(!strcmp(g->participants[0].name,"Nakata") &&
+                roster_get(0)->age==27 && roster_attribute(0,ATTR_HYGIENE)==5,
+                "nomes, idade e atributos originais de TYPES");
+    simulation_update(100);
+    test_assert(g->current_day==1 && g->day_tick==0,"escolha congela o calendario");
+    simulation_choose(5); simulation_dismiss(); simulation_dismiss();
+    test_assert(simulation_screen()==SIM_PROFILE && simulation_player()==5,
+                "perfil nao pode ser pulado sem escolha");
+    simulation_profile(3); simulation_dismiss();
+    test_assert(simulation_screen()==SIM_HOUSE && simulation_trait(5)==3 && g->active_participant_id==5,
+                "bola gera traco Conversador e fixa personagem humano");
+    int x[16],y[16];
+    for(int i=0;i<12;i++) { x[i]=g->participants[i].x; y[i]=g->participants[i].y; }
+    simulation_update(3);
+    int moved=0;
+    for(int i=0;i<12;i++)if(i!=5 && (x[i]!=g->participants[i].x || y[i]!=g->participants[i].y))moved++;
+    test_assert(moved==11 && g->participants[5].x==x[5] && g->participants[5].y==y[5],
+                "11 autonomos; humano espera ordens sem trocar de ator");
+    int before=g->day_tick; g->paused=true; simulation_update(80);
+    test_assert(before==g->day_tick,"pausa congela o jogo"); g->paused=false;
+    relations_set_affinity(5,1,0); relations_set_affinity(1,5,0);
+    int talkative=autonomy_social_chance(5,1,380);
+    test_assert(talkative>autonomy_social_chance(3,1,380),"carisma, comunicativo e perfil afetam resposta social");
+    simulation_init(2002); simulation_choose(5); simulation_dismiss(); simulation_profile(6); simulation_dismiss();
+    relations_set_affinity(5,1,0); relations_set_affinity(1,5,0);
+    test_assert(talkative>autonomy_social_chance(5,1,380),"Calado reduz chance comparado a Conversador no mesmo ator");
+    Needs *live=simulation_needs();
+    float energy=live[5].sleep; live[5].sleep=0;
+    test_assert(!autonomy_interact(5,1,380,-1),"energia baixa bloqueia acao com texto original");
+    live[5].sleep=energy;
+    g->participants[5].x=270;g->participants[5].y=140;
+    g->participants[1].x=285;g->participants[1].y=145; walk_reset();
+    autonomy_object(1,400,285,145);
+    int affinity=relations_get_affinity(5,1),other_affinity=relations_get_affinity(5,2);
+    test_assert(autonomy_interact(5,1,380,-1),"ordem social tem alvo explicito");
+    simulation_update(1);
+    test_assert(relations_get_affinity(5,1)!=affinity && relations_get_affinity(5,2)==other_affinity &&
+                strstr(autonomy_fsm_state(5),"TALKING_")!=NULL,
+                "FSM social presencial altera apenas a relacao escolhida e registra Sim/Nao");
+    live[5].hunger=10; autonomy_order(5,0); simulation_update(.1f);
+    test_assert(live[5].hunger<=10 && g->participants[5].state==PARTICIPANT_STATE_WALKING,
+                "objeto so recupera necessidades depois da caminhada");
+    simulation_update(8);
+    test_assert(live[5].hunger>30 && g->participants[5].room_id==ROOM_COZINHA,
+                "comer recupera alimentacao no local real");
+
+    simulation_init(2002); simulation_choose(5); simulation_dismiss(); simulation_profile(3); simulation_dismiss();
+    int seen[SIM_SCREEN_COUNT]={0}, frozen_ok=1,calendar_ok=1,eligibility_ok=1, saved=0, final_three=0;
+    for(int tick=0;tick<10000 && simulation_screen()!=SIM_WINNER;tick++) {
         simulation_update(4.8f);
-        SimulationScreen screen = simulation_screen();
-        if (screen == SIM_HOUSE) continue;
-        screens[screen]++;
-        int day = game_get_day(), day_tick = g->day_tick;
-        if (screen == SIM_PROVA && day%7 != 2) calendar_ok = 0;
-        if (screen == SIM_NOMINATION && day%7 != 4) calendar_ok = 0;
-        if (screen == SIM_PAREDAO && day%7 != 0) calendar_ok = 0;
-        if (screen == SIM_RESULT) {
-            live_eliminations++;
-            if (day%7 != 1 || game_is_participant_active(simulation_eliminated())) calendar_ok = 0;
-        }
-        simulation_update(100);
-        if (day != game_get_day() || day_tick != g->day_tick) frozen_ok = 0;
-        if (screen == SIM_PAREDAO) {
-            if (g->voting.votes_cast != game_get_alive_count()) vote_ok = 0;
-            int votes = g->voting.votes_cast;
-            if (!simulation_vote(0) || simulation_vote(0) || g->voting.votes_cast != votes+1) vote_ok = 0;
-            if (screens[screen] == 1) {
-                float saved_need = live[0].hunger;
-                relations_set_affinity(0, 1, 17);
-                int saved_day = g->current_day, saved_tick = g->day_tick, saved_leader = simulation_leader();
-                test_assert(Save_Save("/tmp/bbb-live-save.sav") == 1, "save da simulacao integrada");
-                simulation_dismiss(); simulation_update(20); live[0].hunger = 0;
-                relations_set_affinity(0, 1, -80);
-                test_assert(Save_Load("/tmp/bbb-live-save.sav") == 1 &&
-                    simulation_screen() == SIM_PAREDAO && g->current_day == saved_day &&
-                    g->day_tick == saved_tick && fabsf(live[0].hunger-saved_need) < .01f &&
-                    relations_get_affinity(0, 1) == 17 && simulation_leader() == saved_leader,
-                    "load restaura calendario, modal, lider, necessidades e relacoes");
+        SimulationScreen screen=simulation_screen();
+        if(screen==SIM_HOUSE)continue;
+        int stage=simulation_stage(),day=game_get_day(),dow=game_get_day_of_week();
+        if(stage==0)seen[screen]++;
+        if(screen==SIM_PROVA && !(day==1 || (day>7 && dow==4)))calendar_ok=0;
+        if(screen==SIM_NOMINATION && dow!=6)calendar_ok=0;
+        if(screen==SIM_GROUP && dow!=0)calendar_ok=0;
+        if(screen==SIM_RESULT && dow!=2)calendar_ok=0;
+        int day_tick=g->day_tick; simulation_update(100);
+        if(day!=game_get_day() || day_tick!=g->day_tick)frozen_ok=0;
+        if((screen==SIM_NOMINATION || screen==SIM_GROUP) && stage==0) {
+            if(simulation_eligible(simulation_leader()))eligibility_ok=0;
+            if(screen==SIM_GROUP && (simulation_eligible(simulation_player()) || simulation_eligible(simulation_indicated())))eligibility_ok=0;
+            bool human=!simulation_watching() && (screen==SIM_GROUP || simulation_leader()==simulation_player());
+            if(human) {
+                simulation_dismiss();
+                if(simulation_stage()!=0)eligibility_ok=0;
             }
         }
-        simulation_dismiss();
+        if(screen==SIM_GROUP && stage==1 && !saved) {
+            saved=1; int saved_tick=g->day_tick,leader=simulation_leader();
+            test_assert(Save_Save("/tmp/bbb-live-save.sav")==1,"salvar durante voto do grupo");
+            simulation_auto(); simulation_auto(); simulation_auto(); simulation_update(20);
+            test_assert(Save_Load("/tmp/bbb-live-save.sav")==1 && simulation_screen()==SIM_GROUP &&
+                        simulation_stage()==1 && g->day_tick==saved_tick && simulation_leader()==leader &&
+                        simulation_player()==5 && g->active_participant_id==5,"load restaura voto pendente, personagem e relogio");
+        }
+        if(screen==SIM_PAREDAO && simulation_final()) {
+            final_three=game_get_alive_count()==3 && g->voting.nominee_count==3;
+        }
+        simulation_auto();
+        if(simulation_player()!=5 || g->active_participant_id!=5)eligibility_ok=0;
     }
-    test_assert(calendar_ok && screens[SIM_PROVA] == 11 && screens[SIM_NOMINATION] == 11 &&
-                screens[SIM_PAREDAO] == 11 && live_eliminations == 11, "ciclo semanal completo no calendario da janela, 11 eliminacoes");
-    test_assert(frozen_ok, "telas de evento aguardam confirmacao sem pular dias");
-    test_assert(vote_ok, "participantes em qualquer atividade votam; publico vota uma vez");
-    test_assert(simulation_screen() == SIM_WINNER && simulation_winner() >= 0 && game_get_alive_count() == 1,
-                "temporada chega a tela final com um vencedor");
-    old_tick = g->day_tick; simulation_update(1000);
-    test_assert(g->day_tick == old_tick, "tela final encerra o relogio da temporada");
+    test_assert(calendar_ok && seen[SIM_PROVA]==9 && seen[SIM_NOMINATION]==9 && seen[SIM_GROUP]==9 &&
+                seen[SIM_PAREDAO]==10 && seen[SIM_RESULT]==9,
+                "calendario do manual: terca inicial, quinta, sabado, domingo, terca; 9 paredoes e final");
+    test_assert(frozen_ok && eligibility_ok,"eventos esperam escolhas validas; personagem persiste apos eliminacao");
+    test_assert(final_three && simulation_screen()==SIM_WINNER && simulation_winner()>=0 && game_get_alive_count()==1,
+                "publico decide final entre tres e encerra com vencedor");
+    int ranks=0;
+    for(int i=0;i<12;i++)if(simulation_position(i)<=3)ranks+=simulation_position(i);
+    test_assert(ranks==6,"final atribui primeiro, segundo e terceiro lugares");
+    before=g->day_tick;simulation_update(1000);
+    test_assert(g->day_tick==before,"tela final encerra o relogio");
     simulation_shutdown(); daycycle_shutdown(); relations_shutdown(); eventlog_shutdown();
 
     /* 15. Cleanup */

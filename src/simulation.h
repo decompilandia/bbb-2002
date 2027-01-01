@@ -4,16 +4,35 @@
 #include <stdio.h>
 #include "needs.h"
 typedef enum {
-    SIM_HOUSE, SIM_PROVA, SIM_NOMINATION, SIM_PAREDAO, SIM_RESULT, SIM_WINNER
+    SIM_HOUSE, SIM_PROVA, SIM_NOMINATION, SIM_PAREDAO, SIM_RESULT, SIM_WINNER,
+    SIM_SELECT, SIM_PROFILE, SIM_GROUP, SIM_GAMEOVER, SIM_SCREEN_COUNT
 } SimulationScreen;
 void simulation_init(unsigned seed);
 void simulation_shutdown(void);
 void simulation_update(float dt);
 void simulation_dismiss(void);
-bool simulation_vote(int nominee);
+bool simulation_choose(int participant);
+bool simulation_profile(int ball);
+bool simulation_vote(int participant);
+void simulation_auto(void); /* Explicit policy for CLI/tests; never window input. */
 SimulationScreen simulation_screen(void);
 const char *simulation_message(void);
 Needs *simulation_needs(void);
+int simulation_stage(void);
+int simulation_selected(void);
+int simulation_player(void);
+int simulation_trait(int id);
+int simulation_ball(int id);
+int simulation_popularity(int id);
+void simulation_popularity_add(int id, int delta);
+int simulation_group_votes(int id);
+int simulation_percent(int id);
+bool simulation_eligible(int id);
+bool simulation_watching(void);
+int simulation_indicated(void);
+int simulation_group(void);
+bool simulation_final(void);
+int simulation_position(int id);
 int simulation_leader(void);
 int simulation_eliminated(void);
 int simulation_winner(void);

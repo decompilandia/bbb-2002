@@ -1,65 +1,41 @@
 # BBB 2002 — port em C
 
-A janela executa uma temporada completa: participantes autônomos, necessidades,
-relações, dia/noite, prova do líder, indicação, paredão, eliminações e vencedor.
-Mouse seleciona participantes e dá destinos; ordens de atividade e o voto do
-público permitem interferir na casa.
-
-A casa contínua, os móveis, sprites, retratos, fonte e menu vêm de
-`extracted/BBB.DAT` (GRAPH, TERRAIN e MAPS). A câmera acompanha o participante;
-M abre a planta completa. Nomes usam contorno fino, sem caixas sobre a cena.
-Sombras e barras são desenhadas por código. A simulação e o
-áudio são reconstruções parciais do original. Não há imagens geradas por IA.
-
-![Casa original em simulação](docs/visual/integracao-depois.png)
-
-## Compilar e jogar
+Você escolhe um dos doze participantes originais, define seu perfil e controla
+esse personagem na casa. Os outros onze agem por conta própria. Clique no chão
+para andar e em pessoas ou objetos para abrir ações. Na semana, abra o envelope
+do líder, indique alguém se você for líder e registre seu voto no grupo.
+O público decide as eliminações e a final entre três participantes.
 
 ```sh
 make
 ./bbb
 ```
 
-A janela usa o SDL2 instalado, inclusive quando só há a biblioteca de runtime
-(`libsdl2-2.0-0` no Debian/Ubuntu). `make WINDOW=1` prefere headers do sistema
-quando disponíveis e usa a mesma ponte de runtime caso estejam ausentes.
-Os comandos headless funcionam sem SDL2 nem display:
+Requer o runtime SDL2 para a janela; o build padrão dispensa headers de SDL.
+Os dados locais ficam em `extracted/BBB.DAT`. Retratos, atores, móveis, casa,
+fonte, bolas e envelope usam os assets originais. Nomes, idades, profissões e
+atributos são extraídos de `TYPES`.
+
+![Escolha de participante](docs/visual/fiel-escolha.png)
 
 ```sh
-./bbb --selftest
-./bbb --play 700
-./bbb --play 5000
-./bbb --season 2002
-./bbb --screenshot casa.ppm
-./bbb --screenshot-menu menu.ppm
-make visual-test
-make window-test
-```
-
-Clique no participante para selecionar e no chão para andar. C: comer;
-D: dormir; B: banho; T: conversar; A: piscina; R: relações.
-M: planta/detalhe; Tab: próximo participante; setas: mover a câmera. Espaço pausa;
-+/- varia de 1× a 64×; F5/F9 salva/carrega; P captura; ESC abre o menu.
-Enter ou clique avança as telas de evento; 1/2/3 dá um voto extra no paredão.
-A tela final permite reiniciar com Enter.
-
-[Como jogar](COMO-JOGAR.md) explica o calendário e os controles.
-[Integração visual e antes/depois](INTEGRACAO-VISUAL.md) documenta a arte e a câmera.
-[Auditoria e validação](JANELA-JOGAVEL.md) registra as desconexões corrigidas,
-os testes e as limitações. As capturas SDL foram conferidas visualmente e
-comparadas com os pixels lidos do renderer.
-
-## Pacote com fontes e dados
-
-```sh
+make test                 # ./bbb --selftest
+make play                 # 700 passos, escolhas automáticas explícitas para CLI
+make season               # temporada completa, seed 2002
+make visual-test          # DAT, fonte, render e controles de menu
+make window-test          # eventos SDL reais e leitura dos pixels apresentados
 sh tools/package-playable.sh
 ```
 
-Atualiza `bbb-2002-jogavel.tar.gz`: fontes, Makefile, testes, documentação,
-capturas e os três DAT locais. Extraia, entre em `bbb-pacote` e execute `make`.
-Não inclui saves ou configurações pessoais. Um argumento escolhe o destino.
+[Como jogar](COMO-JOGAR.md) descreve os controles. O
+[relatório de fidelidade](FIDELIDADE-JOGO.md) relaciona o fluxo implementado aos
+IDs das strings, ao manual e ao decomp, incluindo as partes reconstruídas.
+As capturas atuais estão em `docs/visual/fiel-*.png`.
 
-## Créditos
+O pacote `bbb-2002-jogavel.tar.gz` contém fontes, executável Linux deste ambiente,
+DAT locais, ferramentas de verificação, documentação e capturas. Extraia, entre
+em `bbb-pacote` e execute `./jogar.sh`; use `make` para recompilar em outra máquina.
+Saves e configurações pessoais ficam fora do pacote.
 
-Port e engenharia reversa: **Palhaco Cosquinha**.
-Jogo e assets originais: direitos dos respectivos titulares.
+Port e engenharia reversa: **Palhaco Cosquinha**. Jogo e assets originais:
+direitos dos respectivos titulares.
