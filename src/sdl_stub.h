@@ -34,6 +34,7 @@ typedef struct {int x,y,w,h;} SDL_Rect;
 #define SDL_PIXELFORMAT_RGB565  0x00000000
 
 /* Texture access */
+#define SDL_TEXTUREACCESS_STREAMING 1
 #define SDL_TEXTUREACCESS_STATIC 0
 
 /* Blend modes */
@@ -142,6 +143,7 @@ extern int SDL_RenderCopy(SDL_Renderer *renderer, SDL_Texture *texture, const vo
 /* Textures */
 extern SDL_Texture *SDL_CreateTexture(SDL_Renderer *renderer, uint32_t format, int access, int w, int h);
 extern SDL_Texture *SDL_CreateTextureFromSurface(SDL_Renderer *renderer, SDL_Surface *surface);
+extern int SDL_UpdateTexture(SDL_Texture *t, const SDL_Rect *r, const void *p, int pitch);
 extern void SDL_DestroyTexture(SDL_Texture *texture);
 extern int SDL_SetTextureBlendMode(SDL_Texture *texture, int blend_mode);
 extern int SDL_SetTextureColorMod(SDL_Texture *texture, uint8_t r, uint8_t g, uint8_t b);

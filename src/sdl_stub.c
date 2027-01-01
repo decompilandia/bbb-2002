@@ -351,3 +351,5 @@ int Mix_Playing(int channel) {
     (void)channel;
     return 0;
 }
+
+int SDL_UpdateTexture(SDL_Texture *t,const SDL_Rect *r,const void *p,int pitch){(void)t;(void)r;(void)p;(void)pitch;return 0;}
