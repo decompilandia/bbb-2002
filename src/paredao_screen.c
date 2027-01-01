@@ -7,6 +7,7 @@
 #include "artwork.h"
 #include "menu.h"
 #include "roster.h"
+#include "profile.h"
 #include <stdio.h>
 static void center(const char *text, int y, unsigned color, int scale) {
     font_draw_text(text,320-font_measure_text(text)*scale/2,y,color,scale);
@@ -68,17 +69,10 @@ void paredao_screen_render(void) {
     if(s==SIM_SELECT) {
         center(menu_get_string(3),76,0xffff,1); contestants(true); button(26);
     } else if(s==SIM_PROFILE) {
-        center(stage==0?menu_get_string(81):simulation_message(),78,0xffff,1);
-        for(int i=0;i<12;i++) {
-            int x=45+i%4*140,y=110+i/4*98;
-            bool chosen=stage && simulation_ball(simulation_player())==i;
-            window_draw_rect(x,y,130,90,chosen?0x5bd6:0x19ad);
-            artwork_region(19,i%4*36,i/4*33,36,33,x+29,y+5,72,66);
-            char n[16]; snprintf(n,sizeof n,"%d",i+1); font_draw_text(n,x+8,y+9,0xffff,1);
-        }
-        if(stage) center(menu_get_string(102+simulation_ball(simulation_player())),409,0xff6a,1);
-        if(stage)button(26);
-        else center("Clique em uma bola para descobrir seu perfil",435,0xffff,1);
+        int chosen = stage ? simulation_ball(simulation_player()) : -1;
+        profile_render(simulation_profile_game(), stage, chosen,
+                       simulation_profile_secret());
+        if(stage) button(26);
     } else if(s==SIM_NOMINATION || s==SIM_GROUP) {
         center(simulation_message(),78,0xffff,1); contestants(false);
         if(s==SIM_NOMINATION && stage) {
@@ -148,8 +142,8 @@ void paredao_screen_click(int x,int y) {
         }
     }
     if(s==SIM_PROFILE && stage==0) {
-        if(x>=45 && x<605 && y>=110 && y<404 && (x-45)%140<130 && (y-110)%98<90)
-            simulation_profile((y-110)/98*4+(x-45)/140);
+        int cell=profile_cell_at(x,y);
+        if(cell>=0)simulation_profile(cell);
         return;
     }
     if(s==SIM_PROVA && stage==1) {

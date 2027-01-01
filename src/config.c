@@ -40,6 +40,9 @@ static void clamp_config(Config *c)
     if (c->game_speed > 64) c->game_speed = 64;
     if (c->difficulty < 0) c->difficulty = 0;
     if (c->difficulty > 2) c->difficulty = 2;
+    /* Limits are a marked inference: the STRINGS table has only "min". */
+    if (c->day_minutes < 1) c->day_minutes = 1;
+    if (c->day_minutes > 10) c->day_minutes = 10;
 }
 
 void config_defaults(Config *config)
@@ -51,6 +54,8 @@ void config_defaults(Config *config)
     config->game_speed = 1;
     config->fullscreen = false;
     config->difficulty = 1;
+    config->day_minutes = 4; /* daycycle DAY_SECONDS 240 = 4 min */
+    config->show_walls = true;
 }
 
 bool config_load(Config *config, const char *path)
@@ -96,6 +101,10 @@ bool config_load(Config *config, const char *path)
             config->fullscreen = parse_bool(value);
         } else if (strcmp(key, "difficulty") == 0) {
             config->difficulty = atoi(value);
+        } else if (strcmp(key, "day_minutes") == 0) {
+            config->day_minutes = atoi(value);
+        } else if (strcmp(key, "show_walls") == 0) {
+            config->show_walls = parse_bool(value);
         }
     }
 
@@ -119,6 +128,8 @@ bool config_save(const Config *config, const char *path)
     fprintf(f, "game_speed=%d\n", config->game_speed);
     fprintf(f, "fullscreen=%d\n", config->fullscreen ? 1 : 0);
     fprintf(f, "difficulty=%d\n", config->difficulty);
+    fprintf(f, "day_minutes=%d\n", config->day_minutes);
+    fprintf(f, "show_walls=%d\n", config->show_walls ? 1 : 0);
 
     return fclose(f) == 0;
 }

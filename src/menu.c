@@ -13,6 +13,8 @@
 #include "font.h"
 #include "artwork.h"
 #include "save.h"
+#include "config.h"
+#include "simulation.h"
 
 /* External string table from extracted/strings.txt */
 /* String IDs: 0=Menu Principal, 1=Créditos, 2=Menu de Escolha, etc. */
@@ -37,13 +39,14 @@ static MenuItem pause_menu_items[] = {
 };
 #define PAUSE_MENU_COUNT 4
 
-/* Options menu items */
+/* Options menu items: STRINGS 337..342 in original order. */
 static MenuItem options_menu_items[] = {
     {338, MENU_ACTION_NONE, 320, 155, true},  /* Duração do Dia */
     {340, MENU_ACTION_NONE, 320, 202, true},  /* Volume */
-    {342, MENU_ACTION_BACK, 320, 249, true}   /* Voltar */
+    {341, MENU_ACTION_NONE, 320, 249, true},  /* Exibir Paredes */
+    {342, MENU_ACTION_BACK, 320, 296, true}   /* Voltar */
 };
-#define OPTIONS_MENU_COUNT 3
+#define OPTIONS_MENU_COUNT 4
 
 /* Confirm quit dialog */
 static MenuItem confirm_quit_items[] = {
@@ -64,6 +67,65 @@ static struct {
     float scroll_offset;
     bool active;
 } g_menu;
+
+/* Options panel values come from the runtime Config bound by main; headless
+ * callers (screenshots/tests) get the same defaults loaded from bbb.cfg. */
+static Config g_menu_config;
+static bool g_menu_config_loaded;
+static Config *g_bound_config;
+
+void menu_bind_config(Config *config) {
+    g_bound_config = config;
+}
+
+static Config *menu_config(void) {
+    if (g_bound_config) return g_bound_config;
+    if (!g_menu_config_loaded) {
+        config_defaults(&g_menu_config);
+        config_load(&g_menu_config, "bbb.cfg");
+        g_menu_config_loaded = true;
+    }
+    return &g_menu_config;
+}
+
+static const char *menu_option_value(int item, char *buf, size_t size) {
+    Config *c = menu_config();
+    switch (item) {
+    case 0: snprintf(buf, size, "%d %s", c->day_minutes, menu_get_string(339)); break;
+    case 1: snprintf(buf, size, "%d", c->volume); break;
+    case 2: snprintf(buf, size, "%s", menu_get_string(c->show_walls ? 335 : 336)); break;
+    default: buf[0] = '\0'; break;
+    }
+    return buf;
+}
+
+static void menu_adjust_option(int item, int delta) {
+    Config *c = menu_config();
+    switch (item) {
+    case 0:
+        c->day_minutes += delta;
+        if (c->day_minutes < 1) c->day_minutes = 1;
+        if (c->day_minutes > 10) c->day_minutes = 10;
+        simulation_set_day_minutes(c->day_minutes);
+        break;
+    case 1:
+        c->volume += delta * 5;
+        if (c->volume < 0) c->volume = 0;
+        if (c->volume > 100) c->volume = 100;
+        config_apply(c);
+        break;
+    case 2:
+        c->show_walls = !c->show_walls;
+        break;
+    default:
+        break;
+    }
+}
+
+static void menu_activate_option(int item) {
+    if (item == 2) menu_adjust_option(item, 0);
+    else if (item >= 0 && item < OPTIONS_MENU_COUNT - 1) menu_adjust_option(item, 1);
+}
 
 /* Find string by ID */
 const char *menu_get_string(int string_id)
@@ -205,6 +267,9 @@ static void execute_item(MenuItem *item)
         }
         break;
     case MENU_ACTION_BACK:
+        if (g_menu.state == MENU_STATE_OPTIONS) {
+            config_save(menu_config(), "bbb.cfg");
+        }
         if (g_menu.prev_state == MENU_STATE_MAIN) {
             menu_set_state(MENU_STATE_MAIN);
         } else if (g_menu.prev_state == MENU_STATE_PAUSE) {
@@ -252,7 +317,7 @@ void menu_render(void)
     bool main = g_menu.state == MENU_STATE_MAIN;
     bool info = g_menu.state == MENU_STATE_HELP || g_menu.state == MENU_STATE_CREDITS;
     artwork_image(main ? 0 : info ? 3 : 1, 0, 0);
-    centered("BBB 2002", 97, 0xffff, 2);
+    if (g_menu.state != MENU_STATE_OPTIONS) centered("BBB 2002", 97, 0xffff, 2);
     if (main) {
         for (int i = 0; i < g_menu.item_count; i++) {
             MenuItem *item = &g_menu.items[i];
@@ -277,6 +342,16 @@ void menu_render(void)
         centered("Assets e fonte originais de BBB.DAT", 253, 0xffff, 1);
         centered("Decompilacao e port", 291, 0xffff, 1);
         centered("Palhaco Cosquinha", 307, 0xffff, 2);
+    } else if (g_menu.state == MENU_STATE_OPTIONS) {
+        centered(menu_get_string(337), 97, 0xffff, 2);
+        for (int i = 0; i < g_menu.item_count; i++) {
+            MenuItem *item = &g_menu.items[i];
+            bool sel = i == g_menu.selection;
+            char value[32];
+            button(menu_get_string(item->string_id), 210, item->y-4, sel, item->enabled);
+            const char *v = menu_option_value(i, value, sizeof value);
+            if (v[0]) font_draw_text(v, 368, item->y+4, sel ? 0xff6a : 0xffff, 2);
+        }
     } else if (g_menu.state == MENU_STATE_CONFIRM_QUIT) {
         centered("Sair do jogo?", 200, 0xffff, 2);
         centered("Confirme para encerrar a partida.", 243, 0xffff, 1);
@@ -296,6 +371,7 @@ void menu_render(void)
     if (info) button("Voltar", 246, 340, true, true);
     window_draw_rect(154, 416, 332, 44, 0x0846);
     const char *hint = main ? "SETAS: escolher   ENTER: confirmar" :
+        g_menu.state == MENU_STATE_OPTIONS ? "ESQUERDA/DIREITA: ajustar   ENTER: confirmar   ESC: voltar" :
         g_menu.state == MENU_STATE_CONFIRM_QUIT ? "SETAS: Sim/Nao   ENTER: confirmar   ESC: voltar" :
                                                 "ENTER ou ESC: voltar";
     centered(hint, 423, 0xffff, 1);
@@ -318,6 +394,16 @@ void menu_handle_key(int keycode)
         move_selection(keycode == 1073741904 || keycode == 276 ? -1 : 1);
         return;
     }
+    if (g_menu.state == MENU_STATE_OPTIONS &&
+        (keycode == 1073741904 || keycode == 276 || keycode == 'a' || keycode == 'A')) {
+        menu_adjust_option(g_menu.selection, -1);
+        return;
+    }
+    if (g_menu.state == MENU_STATE_OPTIONS &&
+        (keycode == 1073741903 || keycode == 275 || keycode == 'd' || keycode == 'D')) {
+        menu_adjust_option(g_menu.selection, 1);
+        return;
+    }
     /* Accept SDL2 arrows as well as the old SDL1 key values. */
     if (keycode == 1073741906 || keycode == 273 || keycode == 'w' || keycode == 'W') { /* Up */
         move_selection(-1);
@@ -325,10 +411,21 @@ void menu_handle_key(int keycode)
         move_selection(1);
     } else if (keycode == 13 || keycode == ' ') { /* Enter/Space */
         if (g_menu.selection < g_menu.item_count) {
-            execute_item(&g_menu.items[g_menu.selection]);
+            if (g_menu.state == MENU_STATE_OPTIONS &&
+                g_menu.items[g_menu.selection].action == MENU_ACTION_NONE) {
+                menu_activate_option(g_menu.selection);
+            } else {
+                execute_item(&g_menu.items[g_menu.selection]);
+            }
         }
     } else if (keycode == 27) { /* Escape */
-        if (g_menu.state != MENU_STATE_MAIN) {
+        if (g_menu.state == MENU_STATE_OPTIONS) {
+            config_save(menu_config(), "bbb.cfg");
+            if (g_menu.prev_state == MENU_STATE_PAUSE)
+                menu_set_state(MENU_STATE_PAUSE);
+            else
+                menu_set_state(MENU_STATE_MAIN);
+        } else if (g_menu.state != MENU_STATE_MAIN) {
             menu_set_state(MENU_STATE_MAIN);
         }
     }
@@ -348,13 +445,21 @@ void menu_handle_mouse(int x, int y, bool pressed)
         MenuItem *item = &g_menu.items[i];
         bool main = g_menu.state == MENU_STATE_MAIN;
         bool confirm = g_menu.state == MENU_STATE_CONFIRM_QUIT;
-        int ix = confirm ? 166+i*160 : 246;
-        int iy = main ? item->y-4 : confirm ? 340 : 223+i*33;
-        int height = main || confirm ? 37 : 29;
-        if (item->enabled && x >= ix && x < ix+148 && y >= iy && y < iy+height) {
+        bool options = g_menu.state == MENU_STATE_OPTIONS;
+        int ix = confirm ? 166+i*160 : options ? 210 : 246;
+        int iy = main ? item->y-4 : confirm ? 340 : options ? item->y-4 : 223+i*33;
+        int width = options ? 250 : 148;
+        int height = main || confirm || options ? 37 : 29;
+        if (item->enabled && x >= ix && x < ix+width && y >= iy && y < iy+height) {
             g_menu.selection = i;
             if (pressed) {
-                execute_item(item);
+                if (options) {
+                    if (item->action == MENU_ACTION_BACK) execute_item(item);
+                    else if (i == 2) menu_activate_option(i);
+                    else menu_adjust_option(i, x < ix + width/2 ? -1 : 1);
+                } else {
+                    execute_item(item);
+                }
             }
             break;
         }

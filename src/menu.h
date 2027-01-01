@@ -7,6 +7,7 @@
 #define BBB_MENU_H
 
 #include <stdbool.h>
+#include "config.h"
 
 /* Menu states from extracted strings */
 typedef enum {
@@ -81,5 +82,8 @@ bool menu_is_active(void);
 
 /* String access */
 const char *menu_get_string(int string_id);
+
+/* Options panel persistence uses the runtime Config when bound by main. */
+void menu_bind_config(Config *config);
 
 #endif /* BBB_MENU_H */

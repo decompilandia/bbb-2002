@@ -24,9 +24,12 @@
 #include "dat.h"
 #include "talk.h"
 #include "dialogue.h"
+#include "menu.h"
+#include "profile.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 static int g_tests_passed = 0;
 static int g_tests_failed = 0;
@@ -572,7 +575,123 @@ int selftest_run(void) {
         daycycle_shutdown();
     }
 
-    /* 17. Cleanup */
+
+    /* 17. Frente 4: 8 minijogos de perfil (STRINGS 80-113, GRAPH 18-26)
+     * e painel de opcoes (STRINGS 337-342, 339 min, manual Exibir Paredes). */
+    {
+        static const int bases[8] = {102, 114, 126, 138, 150, 162, 174, 186};
+        int strings_ok = 1, cells_ok = profile_cell_at(45,110) == 0 &&
+            profile_cell_at(510,145) == 3 && profile_cell_at(490,340) == 11 &&
+            profile_cell_at(604,120) == -1 && profile_cell_at(40,110) == -1;
+        for (int g = 0; g < PROFILE_GAME_COUNT; g++) {
+            if (profile_prompt_id(g) != 81 + g) strings_ok = 0;
+            for (int i = 0; i < 12; i++)
+                if (profile_item_id(g, i) != bases[g] + i) strings_ok = 0;
+            if (profile_item_id(g, 12) != 0 || profile_item_id(8, 0) != 0) strings_ok = 0;
+        }
+        test_assert(strings_ok && cells_ok &&
+                    !strcmp(menu_get_string(profile_prompt_id(0)), "Escolha uma das bolas") &&
+                    !strcmp(menu_get_string(profile_prompt_id(7)), "Escolha uma concha") &&
+                    !strcmp(menu_get_string(profile_item_id(0, 0)), "Bola Vermelha Escura") &&
+                    !strcmp(menu_get_string(profile_item_id(7, 11)), "Concha 12"),
+                    "perfil: 8 prompts 81-88 e 12 nomes originais por jogo");
+        int games_seen[PROFILE_GAME_COUNT] = {0}, map_ok = 1;
+        for (unsigned seed = 0; seed < 16; seed++) {
+            int g = profile_game_for(seed, 0);
+            if (g < 0 || g >= PROFILE_GAME_COUNT) map_ok = 0; else games_seen[g] = 1;
+            int s = profile_secret_for(seed, 0);
+            if (s < 0 || s >= 12) map_ok = 0;
+        }
+        for (int g = 0; g < PROFILE_GAME_COUNT; g++)
+            if (!games_seen[g] || profile_game_for((unsigned)g, 0) != g) map_ok = 0;
+        test_assert(map_ok, "perfil: 8 minijogos alcancaveis e segredo em 0..11");
+        int flow_ok = 1;
+        for (int g = 0; g < PROFILE_GAME_COUNT; g++) {
+            simulation_init((unsigned)g);
+            simulation_choose(0); simulation_dismiss();
+            if (simulation_screen() != SIM_PROFILE || simulation_profile_game() != g ||
+                simulation_stage() != 0 ||
+                strcmp(simulation_message(), menu_get_string(81 + g)) != 0) flow_ok = 0;
+            simulation_update(100); /* escolha congela o calendario */
+            if (game_get_day() != 1 || game_get_state()->day_tick != 0) flow_ok = 0;
+            simulation_dismiss(); /* nao pula sem escolher */
+            if (simulation_stage() != 0) flow_ok = 0;
+            int pick = (g + 4) % 12;
+            if (!simulation_profile(pick) || simulation_stage() != 1 ||
+                simulation_ball(0) != pick || simulation_trait(0) != pick ||
+                strcmp(simulation_message(), menu_get_string(90 + pick)) != 0) flow_ok = 0;
+            simulation_dismiss();
+            if (simulation_screen() != SIM_HOUSE) flow_ok = 0;
+        }
+        test_assert(flow_ok, "perfil: cada um dos 8 jogos escolhe bola/traco e entra na casa");
+        simulation_set_day_minutes(2);
+        test_assert(simulation_day_minutes() == 2, "opcao: duracao do dia altera escala");
+        simulation_set_day_minutes(4);
+        simulation_shutdown();
+
+        Config cfg, loaded;
+        config_defaults(&cfg);
+        test_assert(cfg.volume == 100 && cfg.day_minutes == 4 && cfg.show_walls,
+                    "opcoes: padroes de volume/duracao/paredes");
+        cfg.day_minutes = 7; cfg.volume = 55; cfg.show_walls = false;
+        test_assert(config_save(&cfg, "/tmp/bbb-opt.cfg") &&
+                    config_load(&loaded, "/tmp/bbb-opt.cfg") &&
+                    loaded.day_minutes == 7 && loaded.volume == 55 && !loaded.show_walls,
+                    "opcoes: duracao/volume/paredes persistem no cfg");
+        config_defaults(&cfg);
+        menu_bind_config(&cfg); menu_init();
+        menu_set_state(MENU_STATE_OPTIONS);
+        menu_handle_key(1073741906); /* Up wraps to Voltar: 4 itens */
+        test_assert(menu_get_selection() == 3, "opcoes: painel tem 4 itens 338/340/341/342");
+        menu_set_selection(0);
+        menu_handle_key(1073741903); /* Right */
+        int day_up = cfg.day_minutes;
+        menu_handle_key(1073741904); /* Left */
+        test_assert(day_up == 5 && cfg.day_minutes == 4 && simulation_day_minutes() == 4,
+                    "opcoes: esquerda/direita ajusta Duracao do Dia (min)");
+        for (int i = 0; i < 20; i++) menu_handle_key(1073741904);
+        int day_min = cfg.day_minutes;
+        for (int i = 0; i < 30; i++) menu_handle_key(1073741903);
+        test_assert(day_min == 1 && cfg.day_minutes == 10, "opcoes: duracao respeita limites");
+        menu_set_selection(1);
+        menu_handle_key(1073741904);
+        int vol = cfg.volume;
+        for (int i = 0; i < 30; i++) menu_handle_key(1073741904);
+        int vol0 = cfg.volume;
+        for (int i = 0; i < 30; i++) menu_handle_key(1073741903);
+        test_assert(vol == 95 && vol0 == 0 && cfg.volume == 100, "opcoes: volume 0..100");
+        menu_set_selection(2);
+        menu_handle_key(13);
+        int walls_off = cfg.show_walls;
+        menu_handle_key(13);
+        test_assert(walls_off == 0 && cfg.show_walls, "opcoes: Exibir Paredes alterna Sim/Nao");
+        menu_set_selection(3);
+        cfg.day_minutes = 4;
+        menu_handle_key(13); /* Voltar */
+        test_assert(menu_get_state() == MENU_STATE_MAIN && cfg.day_minutes == 4,
+                    "opcoes: Voltar retorna ao menu anterior sem alterar valores");
+        menu_set_state(MENU_STATE_PAUSE);
+        menu_set_state(MENU_STATE_OPTIONS);
+        menu_handle_key(27); /* Esc volta ao estado anterior */
+        test_assert(menu_get_state() == MENU_STATE_PAUSE,
+                    "opcoes: Esc volta para o menu de pausa");
+        menu_set_state(MENU_STATE_OPTIONS);
+        menu_set_selection(0);
+        menu_handle_mouse(216, 166, true); /* metade esquerda: decrementa */
+        int click_left = cfg.day_minutes;
+        menu_handle_mouse(430, 166, true); /* metade direita: incrementa */
+        test_assert(click_left == 3 && cfg.day_minutes == 4,
+                    "opcoes: clique esquerdo/direito ajusta a linha");
+        menu_set_state(MENU_STATE_MAIN);
+        int day_main = cfg.day_minutes;
+        menu_handle_key(1073741903);
+        test_assert(cfg.day_minutes == day_main, "opcoes: setas so ajustam no painel de opcoes");
+        menu_bind_config(NULL);
+        menu_shutdown();
+        unlink("/tmp/bbb-opt.cfg");
+    }
+
+    /* 18. Cleanup */
     fsm_shutdown();
     game_shutdown();
 

@@ -62,6 +62,7 @@ static bool g_running = true;
 
 /* ---- Rodada 32: modulos da r31 ligados ao loop jogavel ---- */
 static Config g_config;
+static int g_applied_volume = -1, g_applied_day = -1;
 static long g_tick = 0;
 static bool g_window_mode = false;
 static void log_event(const char *fmt, ...) {
@@ -72,11 +73,19 @@ static void log_event(const char *fmt, ...) {
 }
 static void modules_init(void) {
     config_defaults(&g_config); config_load(&g_config, "bbb.cfg");
-    simulation_init(2002); hud_init(); screenshot_init("");
+    menu_bind_config(&g_config);
+    simulation_init(2002);
+    simulation_set_day_minutes(g_config.day_minutes);
+    g_applied_day = g_config.day_minutes;
+    hud_init(); screenshot_init("");
     g_tick = 0;
 #ifndef BBB_SDL_STUB
     audio_events_init();
     audio_events_set_volume(g_config.volume*128/100);
+    g_applied_volume = g_config.volume;
+#else
+    config_apply(&g_config);
+    g_applied_volume = g_config.volume;
 #endif
 }
 static void modules_shutdown(void) {
@@ -385,6 +394,17 @@ static void main_loop(void)
         }
 
         menu_update(dt);
+        if (g_config.volume != g_applied_volume) {
+            config_apply(&g_config);
+#ifndef BBB_SDL_STUB
+            audio_events_set_volume(g_config.volume*128/100);
+#endif
+            g_applied_volume = g_config.volume;
+        }
+        if (g_config.day_minutes != g_applied_day) {
+            simulation_set_day_minutes(g_config.day_minutes);
+            g_applied_day = g_config.day_minutes;
+        }
         if (dt > .25f) dt = .25f;
         float gdt = dt * (float)g_config.game_speed;
         GameState *gs = game_get_state();

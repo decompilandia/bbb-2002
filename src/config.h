@@ -9,6 +9,8 @@ typedef struct {
     int game_speed;
     bool fullscreen;
     int difficulty;
+    int day_minutes;   /* "Duração do Dia" (STRINGS 338) in min (339). */
+    bool show_walls;   /* "Exibir Paredes" (STRINGS 341). */
 } Config;
 
 void config_defaults(Config *config);
