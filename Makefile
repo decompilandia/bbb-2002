@@ -1,51 +1,27 @@
-# BBB 2002 SDL2 Port Makefile
-# Compiles with gcc -fsyntax-only or full build if SDL2 present
+CC ?= gcc
+CFLAGS ?= -O2 -Wall -Wextra -std=gnu99 -Isrc
+SOURCES = $(wildcard src/*.c)
+TARGET = bbb
 
-CC = gcc
-CFLAGS = -Wall -Wextra -std=c99 -Isrc
-LDFLAGS = -lm
-
-# SDL2 detection
-SDL2_CFLAGS := $(shell pkg-config --cflags sdl2 SDL2_mixer 2>/dev/null || echo "-DSDL2_AVAILABLE=0")
-SDL2_LIBS := $(shell pkg-config --libs sdl2 SDL2_mixer 2>/dev/null || echo "")
-
+# SDL2 real se disponivel; senao stub headless
+SDL2_LIBS := $(shell pkg-config --libs sdl2 2>/dev/null)
 ifneq ($(SDL2_LIBS),)
-    CFLAGS += $(SDL2_CFLAGS) -DSDL2_AVAILABLE=1
-    LDFLAGS += $(SDL2_LIBS)
+  CFLAGS += $(shell pkg-config --cflags sdl2)
+  LDFLAGS = -lm -ldl $(SDL2_LIBS)
 else
-    CFLAGS += -DSDL2_AVAILABLE=0
-    $(warning SDL2 not found - syntax-only mode)
+  CFLAGS += -DBBB_SDL_STUB
+  LDFLAGS = -lm -ldl
 endif
 
-SRCDIR = src
-OBJDIR = obj
-BINDIR = .
-
-SOURCES = $(wildcard $(SRCDIR)/*.c)
-OBJECTS = $(patsubst $(SRCDIR)/%.c,$(OBJDIR)/%.o,$(SOURCES))
-TARGET = $(BINDIR)/bbb2002
-
-.PHONY: all clean syntax
-
 all: $(TARGET)
-
-$(TARGET): $(OBJECTS)
-	$(CC) $(OBJECTS) -o $(TARGET) $(LDFLAGS)
-
-$(OBJDIR)/%.o: $(SRCDIR)/%.c | $(OBJDIR)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-$(OBJDIR):
-	mkdir -p $(OBJDIR)
-
+$(TARGET): $(SOURCES)
+	$(CC) $(CFLAGS) $(SOURCES) -o $@ $(LDFLAGS)
+play: $(TARGET)
+	./$(TARGET) --play 700
+season: $(TARGET)
+	./$(TARGET) --season 2002
+test: $(TARGET)
+	./$(TARGET) --selftest
 clean:
-	rm -rf $(OBJDIR) $(TARGET)
-
-# Syntax-only mode (works without SDL2)
-syntax: CFLAGS += -fsyntax-only
-syntax: $(SOURCES)
-	@for src in $(SOURCES); do \
-		echo "Checking $$src"; \
-		$(CC) $(CFLAGS) $$src || exit 1; \
-	done
-	@echo "Syntax check passed"
+	rm -f $(TARGET)
+.PHONY: all play season test clean
