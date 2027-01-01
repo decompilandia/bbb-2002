@@ -12,6 +12,7 @@
 /* SDL2 library name */
 #define SDL_DYN_WIDTH 640
 #define SDL_DYN_HEIGHT 480
+#ifdef BBB_SDL_STUB
 #define SDL2_LIBNAME "libSDL2-2.0.so.0"
 
 /* SDL constants we need */
@@ -164,6 +165,7 @@ typedef struct {
 } SDL_DynAPI;
 
 /* Initialize dynamic loading */
+#endif /* BBB_SDL_STUB types */
 bool sdl_dyn_init(bool window_mode);
 
 /* Shutdown and unload */

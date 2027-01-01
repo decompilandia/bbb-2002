@@ -5,9 +5,14 @@ TARGET = bbb
 
 # SDL2 real se disponivel; senao stub headless
 SDL2_LIBS := $(shell pkg-config --libs sdl2 2>/dev/null)
+ifeq ($(WINDOW),1)
 ifneq ($(SDL2_LIBS),)
   CFLAGS += $(shell pkg-config --cflags sdl2)
   LDFLAGS = -lm -ldl $(SDL2_LIBS)
+else
+  CFLAGS += -DBBB_SDL_STUB
+  LDFLAGS = -lm -ldl
+endif
 else
   CFLAGS += -DBBB_SDL_STUB
   LDFLAGS = -lm -ldl

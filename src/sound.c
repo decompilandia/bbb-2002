@@ -12,7 +12,11 @@
 #include "sdl_stub.h"
 #else
 #include <SDL2/SDL_audio.h>
+#if __has_include(<SDL2/SDL_mixer.h>)
 #include <SDL2/SDL_mixer.h>
+#else
+typedef struct Mix_Music Mix_Music; typedef struct Mix_Chunk Mix_Chunk;
+#endif
 #endif
 
 #include "sound.h"
