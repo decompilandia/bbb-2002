@@ -30,12 +30,13 @@ const char *fsm_get_state_name(int state) {
 }
 int fsm_get_character_state(int slot) {
     GameState *g = game_get_state();
-    return slot >= 0 && slot < GAME_MAX_PARTICIPANTS && slot < g->participant_count ? (int)g->participants[slot].state : -1;
+    return g && slot >= 0 && slot < GAME_MAX_PARTICIPANTS && slot < g->participant_count ? (int)g->participants[slot].state : -1;
 }
 void fsm_get_character_pos(int slot, int *x, int *y) {
-    if (slot < 0 || slot >= GAME_MAX_PARTICIPANTS || slot >= game_get_state()->participant_count) return;
-    if (x) *x = game_get_state()->participants[slot].x;
-    if (y) *y = game_get_state()->participants[slot].y;
+    GameState *g = game_get_state();
+    if (!g || slot < 0 || slot >= GAME_MAX_PARTICIPANTS || slot >= g->participant_count) return;
+    if (x) *x = g->participants[slot].x;
+    if (y) *y = g->participants[slot].y;
 }
 void fsm_run_simulation(int ticks) {
     if (ticks < 0) return;

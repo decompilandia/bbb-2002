@@ -22,6 +22,7 @@ uint16_t window_rgb_to_rgb565(uint8_t r, uint8_t g, uint8_t b)
 /* Color conversion: RGB565 to RGB888 */
 void window_rgb565_to_rgb(uint16_t pixel, uint8_t *r, uint8_t *g, uint8_t *b)
 {
+    if (!r || !g || !b) return;
     *r = (pixel >> 11) & 0x1F;
     *g = (pixel >> 5) & 0x3F;
     *b = pixel & 0x1F;
@@ -49,6 +50,7 @@ bool window_init(void)
     
     if (!g_window.framebuffer) {
         fprintf(stderr, "[WINDOW] Failed to allocate framebuffer (%zu bytes)\n", fb_size);
+        memset(&g_window, 0, sizeof(g_window)); /* sem dimensoes residuais */
         return false;
     }
     
@@ -93,7 +95,7 @@ void window_clear_rgb(uint8_t r, uint8_t g, uint8_t b)
 void window_blit(uint16_t *pixels, int src_w, int src_h, int dst_x, int dst_y)
 {
     if (!g_window.initialized || !g_window.framebuffer || !pixels ||
-        src_w <= 0 || src_h <= 0) {
+        src_w <= 0 || src_h <= 0 || src_w > 8192 || src_h > 8192) {
         return;
     }
     /* totalmente fora (somas em 64 bits: dst extremo nao transborda) */
@@ -148,7 +150,9 @@ void window_blit_scaled(uint16_t *pixels, int src_w, int src_h,
 {
     if (!g_window.initialized || !g_window.framebuffer || !pixels ||
         src_w <= 0 || src_h <= 0 || dst_w <= 0 || dst_h <= 0 ||
-        src_w > 8192 || src_h > 8192) {
+        src_w > 8192 || src_h > 8192 || dst_w > 8192 || dst_h > 8192 ||
+        dst_x >= g_window.width || dst_y >= g_window.height ||
+        (long long)dst_x + dst_w <= 0 || (long long)dst_y + dst_h <= 0) {
         return;
     }
 
@@ -182,7 +186,11 @@ void window_blit_rect(uint16_t *pixels, int src_w, int src_h,
                       int dst_x, int dst_y)
 {
     if (!g_window.initialized || !g_window.framebuffer || !pixels ||
-        src_w <= 0 || src_h <= 0 || src_rect_w <= 0 || src_rect_h <= 0) {
+        src_w <= 0 || src_h <= 0 || src_rect_w <= 0 || src_rect_h <= 0 ||
+        src_w > 8192 || src_h > 8192 ||
+        src_x > src_w || src_y > src_h || src_x < -8192 || src_y < -8192 ||
+        dst_x >= g_window.width || dst_y >= g_window.height ||
+        dst_x < -8192 || dst_y < -8192) {
         return;
     }
     if (src_rect_w > 8192) src_rect_w = 8192;

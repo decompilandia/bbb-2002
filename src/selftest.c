@@ -50,6 +50,8 @@
 #include "screenshot.h"
 #include "interf.h"
 #include "window.h"
+#include "artwork.h"
+#include "house_view.h"
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
@@ -1856,6 +1858,26 @@ int selftest_run(void) {
           audio_mixer_render(&mix35, out35, sizeof out35);
           test_assert(mix35.track < bank35.count,
                       "frente35: audio_mixer recusa NULL e track fora do banco"); }
+        { static uint16_t px36[4] = {1, 2, 3, 4};
+          window_init(); window_clear(0);
+          window_blit(px36, INT_MAX, 2, 0, 0);
+          window_blit_scaled(px36, 2, 2, INT_MAX, 0, INT_MAX, 2);
+          window_blit_rect(px36, INT_MAX, 2, INT_MAX, 0, 2, 2, 0, 0);
+          window_rgb565_to_rgb(0xffff, NULL, NULL, NULL);
+          test_assert(window_get_pixel(0, 0) == 0,
+                      "frente36: window blits recusam dimensao/coordenada extrema"); }
+        test_assert(!artwork_region(0, 0, 0, 10, 10, INT_MAX, 0, INT_MAX, 10) &&
+                    !artwork_region(0, INT_MAX, 0, INT_MAX, 10, 0, 0, 10, 10),
+                    "frente36: artwork_region sem overflow em x+w/sx+sw");
+        { int x36 = -7, y36 = -7;
+          artwork_actor_scaled(0, 0, 100, 100, false, NAN);
+          artwork_actor_scaled(0, 0, 100, 100, false, INFINITY);
+          house_view_project(0, 0, NULL, NULL);
+          test_assert(!house_view_unproject(0, 200, NULL, &y36) &&
+                      !house_view_floor(INT_MAX, INT_MAX) && x36 == -7,
+                      "frente36: artwork escala nao finita e house_view NULL/extremo seguros"); }
+        test_assert(fsm_get_character_state(-1) == -1,
+                    "frente36: fsm estado de slot invalido sem deref");
     }
 
     /* 18. Cleanup */

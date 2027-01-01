@@ -59,6 +59,7 @@ done:
 }
 void house_view_shutdown(void) { free(house); house = NULL; overview = false; }
 void house_view_prepare(void) {
+    if (!house || map_w <= 0 || map_h <= 0) return; /* sem mapa: escala nao vira inf/NaN */
     GameState *g = game_get_state();
     if (overview) {
         scale = fminf(640.f/map_w,330.f/map_h);
@@ -83,13 +84,15 @@ void house_view_background(void) {
     }
 }
 void house_view_project(int x, int y, int *sx, int *sy) {
+    if (!sx || !sy) return;
     *sx = (int)lroundf((x*4-camera_x)*scale);
     *sy = HOUSE_SCENE_TOP+(int)lroundf((y*4-camera_y)*scale);
 }
 bool house_view_floor(int x, int y) {
-    return house && x >= 0 && x*4 < map_w && y >= 0 && y*4 < map_h && house[(y*4)*map_w+x*4] != 0;
+    return house && x >= 0 && y >= 0 && x < map_w/4 && y < map_h/4 && house[(y*4)*map_w+x*4] != 0;
 }
 bool house_view_unproject(int sx, int sy, int *x, int *y) {
+    if (!x || !y || !house || !isfinite(scale) || scale <= 0.0f) return false;
     if (sy < HOUSE_SCENE_TOP || sy >= HOUSE_SCENE_BOTTOM) return false;
     *x = (int)lroundf((camera_x+sx/scale)/4);
     *y = (int)lroundf((camera_y+(sy-HOUSE_SCENE_TOP)/scale)/4);
@@ -102,6 +105,7 @@ void house_view_follow(void) { overview = false; }
 /* Arrow input must never latch the camera away from the player. */
 void house_view_pan(int x, int y) { (void)x; (void)y; }
 void house_view_text(const char *text, int x, int y, uint16_t color) {
+    if (!text) return;
     /* A one-pixel halo preserves the art between letters, without a label box. */
     font_draw_text(text,x-1,y,0x0000,1); font_draw_text(text,x+1,y,0x0000,1);
     font_draw_text(text,x,y-1,0x0000,1); font_draw_text(text,x,y+1,0x0000,1);

@@ -3,6 +3,7 @@
 #include "window.h"
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 typedef struct { uint16_t *pixels, w, h; } Picture;
 static Picture raw[48], actors[12][72];
@@ -22,7 +23,10 @@ bool artwork_region(int id, int sx, int sy, int sw, int sh,
     Picture *p = load_image(id);
     uint16_t *fb = window_get_framebuffer();
     if (!p || !fb || w <= 0 || h <= 0 || sx < 0 || sy < 0 ||
-        sw <= 0 || sh <= 0 || sx+sw > p->w || sy+sh > p->h) return false;
+        sw <= 0 || sh <= 0 || sw > p->w || sh > p->h ||
+        sx > p->w - sw || sy > p->h - sh ||
+        w > 8192 || h > 8192 || x < -8192 || y < -8192 ||
+        x >= WINDOW_WIDTH || y >= WINDOW_HEIGHT) return false;
     int y0 = y < 0 ? 0 : y, x0 = x < 0 ? 0 : x;
     int y1 = y+h > WINDOW_HEIGHT ? WINDOW_HEIGHT : y+h;
     int x1 = x+w > WINDOW_WIDTH ? WINDOW_WIDTH : x+w;
@@ -66,7 +70,10 @@ bool artwork_overlay(int id, int backdrop_id, int x, int y) {
 }
 
 static void draw_scaled(Picture *p, int x, int y, int ax, int ay, bool flip, float scale) {
+    if (!p || !p->pixels || !p->w || !p->h ||
+        !isfinite(scale) || scale <= 0.0f || scale > 16.0f) return;
     int w = (int)(p->w*scale), h = (int)(p->h*scale);
+    if (w <= 0 || h <= 0) return;
     for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) {
         int sx = xx*p->w/w, sy = yy*p->h/h;
         uint16_t c = p->pixels[sy*p->w+(flip ? p->w-1-sx : sx)];

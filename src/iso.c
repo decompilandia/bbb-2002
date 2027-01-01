@@ -132,6 +132,7 @@ void free_house_sprite(void)
 
 void iso_to_screen(int ix, int iy, int *sx, int *sy)
 {
+    if (!sx || !sy) return;
     /* Convert isometric tile coordinates to screen coordinates */
     *sx = (ix - iy) * (ISO_TILE_WIDTH / 2);
     *sy = (ix + iy) * (ISO_TILE_HEIGHT / 2);
@@ -140,6 +141,7 @@ void iso_to_screen(int ix, int iy, int *sx, int *sy)
 void screen_to_iso(int sx, int sy, int *ix, int *iy)
 {
     /* Convert screen coordinates to isometric tile coordinates */
+    if (!ix || !iy) return;
     float half_w = ISO_TILE_WIDTH / 2.0f;
     float half_h = ISO_TILE_HEIGHT / 2.0f;
     
