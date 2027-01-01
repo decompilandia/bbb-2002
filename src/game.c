@@ -170,8 +170,8 @@ int game_add_participant(const char *name)
     p->name[sizeof(p->name) - 1] = '\0';
     p->state = PARTICIPANT_STATE_ALIVE;
     p->room_id = 0;
-    p->x = 0;
-    p->y = 0;
+    p->x = 100 + (p->id % 4) * 120;
+    p->y = 120 + (p->id / 4) * 110;
     p->flags = 0;
     p->days_in_game = 0;
     p->votes_received = 0;

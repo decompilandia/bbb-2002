@@ -50,7 +50,10 @@ static void draw_rect_filled(int x, int y, int w, int h, uint16_t color)
 /* Draw rectangle outline */
 static void draw_rect_outline(int x, int y, int w, int h, uint16_t color)
 {
-    window_draw_rect(x, y, w, h, color);
+    window_draw_rect(x, y, w, 2, color);
+    window_draw_rect(x, y+h-2, w, 2, color);
+    window_draw_rect(x, y, 2, h, color);
+    window_draw_rect(x+w-2, y, 2, h, color);
 }
 
 /* Render participant name above sprite using font */
@@ -158,8 +161,8 @@ void house_render_frame(void)
         if (!game_is_participant_active(p->id)) continue;
 
         /* Map game coordinates (assume 0-1000) to house area */
-        int px = hx + (p->x * hw) / 1000;
-        int py = hy + (p->y * hh) / 1000;
+        int px = p->x;
+        int py = p->y;
 
         /* Clamp to house bounds */
         if (px < hx) px = hx;
