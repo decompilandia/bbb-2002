@@ -524,11 +524,7 @@ static void handle_event(const SDL_Event *event)
                 paredao_screen_click(mx,my);
                 break;
             }
-            if (my >= 368) {
-                if (!simulation_watching() && mx >= 120 && mx < 311 && my >= 431 && my < 449)
-                    autonomy_order(simulation_player(), (mx-120)/38);
-                break;
-            }
+            if (my >= 368) break; /* original HUD has no action buttons here */
             audio_event(AUDIO_EV_CLICK);
             if(event->button.button==3)house_input_close();
             else house_input_click(mx,my);

@@ -116,7 +116,7 @@ bool autonomy_interact(int id,int partner,int action,int third) {
     begin(id,action,partner,third,p->x+12,p->y+8); return true;
 }
 void autonomy_object(int id,int action,int x,int y) {
-    if(!valid(id) || action<399 || action>415)return;
+    if(!valid(id) || action<399 || action>416)return;
     Participant *p=game_get_participant(id);
     /* STRINGS 466-468: mesa compartilhada de um unico preparo. */
     if(action==408 && simulation_table_food()>=0) {
@@ -241,7 +241,7 @@ static void object_effect(int id,Needs *n,float dt) {
     case 399: case 400:
         p->state=act==400?PARTICIPANT_STATE_SLEEPING:PARTICIPANT_STATE_ALIVE;
         strcpy(a->fsm,act==400?"SLEEP":"SIT"); needs_apply_sleep(n,dt*(act==400?7:3)*(simulation_trait(id)==4?1.2f:1)); break;
-    case 401: case 403:
+    case 401: case 402: case 403: case 404: case 405: case 406:
         p->state=PARTICIPANT_STATE_SWEEPING; strcpy(a->fsm,"SWEEPING");
         n->acceptance+=dt; n->fun-=dt*.2f; a->last_chore=act; break;
     case 407:
@@ -264,7 +264,7 @@ static void object_effect(int id,Needs *n,float dt) {
         p->state=PARTICIPANT_STATE_EATING; strcpy(a->fsm,act==414?"STEAL":"EAT");
         needs_apply_eat(n,dt*7); break;
     case 413: strcpy(a->fsm,"CONFESS"); needs_apply_fun(n,dt*2); break;
-    case 415:
+    case 415: case 416:
         p->state=PARTICIPANT_STATE_SWIMMING; strcpy(a->fsm,"SWIM");
         needs_apply_fun(n,dt*5); needs_apply_hygiene(n,dt*2); n->acceptance+=dt*.3f; break;
     }

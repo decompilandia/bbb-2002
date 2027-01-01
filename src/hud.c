@@ -19,6 +19,7 @@ static bool initialized;
 static const Needs *live_needs;
 static int leader = -1, speed = 1;
 static bool show_relations;
+
 void hud_toggle_relations(void) { show_relations = !show_relations; }
 
 bool hud_init(void) { initialized = window_init(); return initialized; }
@@ -27,98 +28,163 @@ void hud_set_status(const Needs *needs, int leader_id, int game_speed) {
     live_needs = needs; leader = leader_id; speed = game_speed;
 }
 
-static void need_bar(const char *label, float value, int y) {
+int hud_get_speed(void) { return speed; }
+
+/* The 1:1 original HUD artwork is GRAPH image 27, 640x128, drawn in the
+ * bottom 112 rows (y=368..480).  Its fixed columns are used below instead of
+ * overdrawing the art with opaque panels. */
+#define HUD_Y 368
+#define HUD_SY(ay) (HUD_Y + ((ay) * 112) / 128)
+
+const char *hud_day_name(int weekday) {
+    if (weekday < 0 || weekday > 6) weekday = 0;
+    return menu_get_string(301 + weekday); /* STRINGS 301..307 */
+}
+
+/* Original help strings for the five characteristics (355/357/359/361/363). */
+const char *hud_need_label(int row) {
+    static const int ids[5] = { 355, 357, 359, 361, 363 };
+    if (row < 0 || row >= 5) return menu_get_string(350);
+    return menu_get_string(ids[row]);
+}
+
+/* Portrait atlas raw 31 holds the 12 original faces in roster order. */
+int hud_portrait_index(int selected) {
+    return selected >= 0 && selected < 12 ? selected : -1;
+}
+
+const char *hud_status_label(bool paused) {
+    return menu_get_string(paused ? 311 : 312); /* Jogo Pausado/Despausado */
+}
+
+static void fit_text(char *dst, size_t cap, const char *src, int max_width) {
+    if (!dst || cap == 0) return;
+    snprintf(dst, cap, "%s", src ? src : "");
+    if (font_measure_text(dst) <= max_width) return;
+    size_t len = strlen(dst);
+    while (len > 0) {
+        do { len--; } while (len && ((unsigned char)dst[len] & 0xc0) == 0x80);
+        dst[len] = '\0';
+        if (font_measure_text(dst) + font_measure_text("...") <= max_width) break;
+    }
+    snprintf(dst + len, cap - len, "...");
+}
+
+/* Five original characteristic slots: inner rects x=212..274, 13 px high. */
+static void need_bar(float value, int row) {
     if (value < 0) value = 0;
     if (value > 100) value = 100;
-    font_draw_text(label, 320, y, 0xffff, 1);
-    window_draw_rect(397, y, 162, 12, 0x8cdb);
-    window_draw_rect(398, y+1, 160, 10, 0x0845);
+    int y = HUD_SY(20 + row * 22);
+    int w = (int)(value * 63.0f / 100.0f);
     uint16_t color = value < 25 ? 0xfac8 : value < 50 ? 0xfe6a : 0x5e9a;
-    window_draw_rect(398, y+1, (int)(value*1.6f), 10, color);
-    char num[12]; snprintf(num, sizeof num, "%d%%", (int)value);
-    font_draw_text(num, 567, y+1, 0xffff, 1);
+    if (w > 0) window_draw_rect(212, y, w, HUD_SY(22) - HUD_SY(20), color);
+}
+
+static void portrait_cell(int participant, int cell) {
+    int portrait = hud_portrait_index(participant);
+    if (portrait < 0) return;
+    int col = cell % 6, row = cell / 6;
+    int x = 285 + col * 37;
+    int y = HUD_SY(32) + row * 35;
+    artwork_portrait(portrait, x + 1, y + 1, 30, 29);
 }
 
 void hud_render(int selected) {
     GameState *gs = game_get_state();
     if (!initialized || !gs) return;
-    selected=simulation_player();
-    if (selected < 0 || selected >= gs->participant_count) {
-        selected = -1;
+
+    int player = simulation_player();
+    if (!(player >= 0 && player < gs->participant_count))
+        player = selected;
+    if (player < 0 || player >= gs->participant_count) {
+        player = -1;
         for (int i = 0; i < gs->participant_count; i++)
-            if (game_is_participant_active(i)) { selected = i; break; }
+            if (game_is_participant_active(i)) { player = i; break; }
     }
+
+    char text[EVENTLOG_TEXT_MAX + 8];
+    char fit[EVENTLOG_TEXT_MAX + 8];
+    int weekday = game_get_day_of_week();
+    int hour = (int)(daycycle_get_time() / 10 + 6) % 24;
+    int minute = (int)(daycycle_get_time() * 6) % 60;
+
+    /* Top status strip: STRING 300 "Dia", 301..307 weekday, 450 leader label,
+     * 311/312 pause state.  Latest event replaces the old invented hint. */
     window_draw_rect(0, 0, 640, 37, 0x0846);
     window_draw_rect(0, 36, 640, 2, 0x6c9b);
-    char text[EVENTLOG_TEXT_MAX + 4];
-    static const char *days[] = {"Domingo", "Segunda", "Terca", "Quarta", "Quinta", "Sexta", "Sabado"};
-    static const char *phases[] = {"Manha", "Tarde", "Entardecer", "Noite", "Eliminacao"};
-    snprintf(text, sizeof text, "DIA %02d", gs->current_day);
+    snprintf(text, sizeof text, "%s %02d", menu_get_string(300), gs->current_day);
     font_draw_text(text, 12, 8, 0xff6a, 2);
-    snprintf(text, sizeof text, "%s  %02d:%02d", days[game_get_day_of_week()],
-             (int)(daycycle_get_time()/10+6)%24, (int)(daycycle_get_time()*6)%60);
+    snprintf(text, sizeof text, "%s  %02d:%02d", hud_day_name(weekday), hour, minute);
     font_draw_text(text, 112, 8, 0xffff, 1);
-    snprintf(text, sizeof text, "%s  |  %d na casa", phases[gs->current_phase < DAY_PHASE_COUNT ? gs->current_phase : 0], game_get_alive_count());
-    font_draw_text(text, 112, 23, 0xbdf7, 1);
-    font_draw_text("LIDER DA SEMANA", 441, 5, 0xbdf7, 1);
+    const char *event = eventlog_count() > 0
+        ? eventlog_get_text(eventlog_count() - 1) : "";
+    fit_text(fit, sizeof fit, event, 300);
+    font_draw_text(fit, 112, 23, 0xbdf7, 1);
+    snprintf(text, sizeof text, menu_get_string(450), "");
+    font_draw_text(text, 441, 5, 0xbdf7, 1);
     const char *name = leader >= 0 && leader < gs->participant_count &&
-                       game_is_participant_active(leader) ? gs->participants[leader].name : "A definir";
+                       game_is_participant_active(leader)
+                       ? gs->participants[leader].name : "";
     font_draw_text(name, 441, 20, 0xff6a, 1);
-    snprintf(text, sizeof text, gs->paused ? "PAUSADO" : "%dx  +/-", speed);
-    font_draw_text(text, 320, 8, 0xff6a, 1);
-    font_draw_text(house_view_overview() ? "M: voltar | clique: agir" : "M: casa | TAB: seguir | setas", 274, 24, 0xbdf7, 1);
+    font_draw_text(hud_status_label(gs->paused), 320, 8, 0xff6a, 1);
 
-    artwork_region(27, 0, 0, 640, 128, 0, 368, 640, 112);
-    window_draw_rect(115, 375, 196, 100, 0x0868);
-    window_draw_rect(315, 375, 317, 100, 0x0868);
-    font_draw_text("AO VIVO", 33, 451, 0xff6a, 1);
-    if (selected >= 0) {
-        Participant *p = &gs->participants[selected];
-        window_draw_rect(120, 380, 35, 35, 0xff6a);
-        artwork_portrait(selected%12, 121, 381, 33, 33);
-        font_draw_text(p->name, 161, 381, 0xff6a, 1);
-        font_draw_text(autonomy_activity_name(selected), 161, 398, 0xffff, 1);
-        snprintf(text,sizeof text,"%s | Público %d%%",menu_get_string(90+simulation_trait(selected)),simulation_popularity(selected));
-        font_draw_text(text,120,416,0xbdf7,1);
-        const char *buttons[] = {"Comer", "Dormir", "Banho", "Papo", "Pisc."};
-        for (int i = 0; i < 5; i++) {
-            window_draw_rect(120+i*38, 431, 36, 15, 0x294b);
-            font_draw_text(buttons[i], 121+i*38, 434, 0xffff, 1);
-        }
+    /* Bottom HUD: original GRAPH 27 background with dynamic columns. */
+    artwork_region(27, 0, 0, 640, 128, 0, HUD_Y, 640, 112);
+
+    /* Day box and duration bar under the logo. */
+    snprintf(text, sizeof text, "%s %d", menu_get_string(300), gs->current_day);
+    font_draw_text(text, 10, HUD_Y + 79, 0xffff, 1);
+    float progress = daycycle_get_day_time() / 240.0f; /* DAY_SECONDS */
+    if (progress < 0) progress = 0;
+    if (progress > 1) progress = 1;
+    int pw = (int)(progress * 59.0f);
+    if (pw > 0) window_draw_rect(30, HUD_Y + 96, pw, 5, 0xff6a);
+
+    /* Headers and buttons from the original string table. */
+    font_draw_text(menu_get_string(309), 196, HUD_Y + 2, 0xbdf7, 1);
+    font_draw_text(menu_get_string(310), 285, HUD_Y + 2, 0xbdf7, 1);
+    font_draw_text(menu_get_string(349), 524, HUD_Y + 4, 0xffff, 1);
+    font_draw_text(menu_get_string(350), 585, HUD_Y + 4, 0xffff, 1);
+
+    if (player >= 0) {
+        Participant *p = &gs->participants[player];
+        int portrait = hud_portrait_index(player);
+        if (portrait >= 0)
+            artwork_portrait(portrait, 126, HUD_SY(5), 56, 56);
+        fit_text(fit, sizeof fit, p->name, 72);
+        font_draw_text(fit, 122, HUD_SY(90), 0xff6a, 1);
+        snprintf(text, sizeof text, "%s %d%%", menu_get_string(308),
+                 simulation_popularity(player));
+        fit_text(fit, sizeof fit, text, 72);
+        font_draw_text(fit, 122, HUD_SY(103), 0x5e9a, 1);
+
         if (live_needs) {
-            need_bar("Aceitação", live_needs[selected].acceptance, 379);
-            need_bar("Motivação", live_needs[selected].fun, 393);
-            need_bar("Energia", live_needs[selected].sleep, 407);
-            need_bar("Alimentação", live_needs[selected].hunger, 421);
-            need_bar("Higiene", live_needs[selected].hygiene, 435);
+            need_bar(live_needs[player].acceptance, 0);
+            need_bar(live_needs[player].fun, 1);
+            need_bar(live_needs[player].sleep, 2);
+            need_bar(live_needs[player].hunger, 3);
+            need_bar(live_needs[player].hygiene, 4);
+        }
+
+        int cell = 0;
+        for (int i = 0; i < gs->participant_count && cell < 12; i++) {
+            if (i == player || !game_is_participant_active(i)) continue;
+            portrait_cell(i, cell++);
         }
     }
-    /* Latest event stays inside its own line, away from the need bars. */
-    window_draw_rect(115, 449, 517, 29, 0x0868);
-    const char *event = eventlog_get_text(eventlog_count()-2);
-    snprintf(text, sizeof text, "%s", event ? event : "Você é seu participante; chão: andar; pessoas/objetos: ações");
-    if (font_measure_text(text) > 502) {
-        size_t len = strlen(text);
-        do {
-            do { len--; } while (len && ((unsigned char)text[len] & 0xc0) == 0x80);
-            text[len] = '\0';
-        } while (len && font_measure_text(text) + font_measure_text("...") > 502);
-        strcat(text, "...");
-    }
-    font_draw_text(text, 120, 450, 0xbdf7, 1);
-    event = eventlog_get_text(eventlog_count()-1);
-    snprintf(text, sizeof text, "%.78s", event ? event : "F5/F9: salvar/carregar | P: foto | ESC: menu");
-    while (font_measure_text(text) > 500 && strlen(text)) text[strlen(text)-1] = 0;
-    font_draw_text(text, 120, 465, 0xffff, 1);
-    if (show_relations && selected >= 0) {
+
+    if (show_relations && player >= 0) {
         window_draw_rect(150, 70, 340, 268, 0x0868);
-        font_draw_text("RELACOES  (-100 a +100)   R: fechar", 166, 80, 0xff6a, 1);
+        font_draw_text(menu_get_string(310), 166, 80, 0xff6a, 1);
         int row = 0;
         for (int i = 0; i < gs->participant_count; i++) {
-            if (i == selected || !game_is_participant_active(i)) continue;
-            snprintf(text, sizeof text, "%s  %+d  %s", gs->participants[i].name,
-                     relations_get_affinity(selected, i), relations_are_allied(selected, i) ? "Alianca" : "");
-            font_draw_text(text, 166, 106+row++*19, 0xffff, 1);
+            if (i == player || !game_is_participant_active(i)) continue;
+            char rel[64];
+            snprintf(rel, sizeof rel, menu_get_string(457), "",
+                     relations_get_affinity(player, i));
+            snprintf(text, sizeof text, "%s  %s  %s", gs->participants[i].name,
+                     rel, relations_are_allied(player, i) ? menu_get_string(388) : "");
+            font_draw_text(text, 166, 106 + row++ * 19, 0xffff, 1);
         }
     }
 }

@@ -39,6 +39,11 @@ void hud_toggle_relations(void);
 /* Render HUD for selected participant (participant ID, -1 for none) */
 void hud_render(int selected);
 void hud_set_status(const Needs *needs, int leader_id, int game_speed);
+const char *hud_day_name(int weekday);
+const char *hud_need_label(int row);
+const char *hud_status_label(bool paused);
+int hud_portrait_index(int selected);
+int hud_get_speed(void);
 
 #ifdef __cplusplus
 }

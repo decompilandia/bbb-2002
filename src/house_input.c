@@ -6,6 +6,7 @@
 #include "autonomy.h"
 #include "house_objects.h"
 #include "menu.h"
+#include "artwork.h"
 #include "font.h"
 #include "window.h"
 #include "eventlog.h"
@@ -53,6 +54,13 @@ static bool conspiracy;
 void house_input_close(void) { target=object=-1; count=0; conspiracy=false; }
 bool house_input_menu_open(void) { return count>0; }
 int house_input_target(void) { return target; }
+int house_input_action_count(void) { return count; }
+int house_input_action_id(int row) { return row>=0 && row<count ? actions[row] : -1; }
+const char *house_input_action_label(int row) {
+    if(row<0 || row>=count)return menu_get_string(350);
+    return conspiracy ? game_get_participant(actions[row])->name
+                      : menu_get_string(actions[row]);
+}
 static bool act(int row) {
     int player=simulation_player();
     if(row<0 || row>=count)return false;
@@ -76,9 +84,9 @@ void house_input_render(void) {
     if(!count)return;
     window_draw_rect(388,43,244,34+count*21,0x0868);
     window_draw_rect(388,43,244,2,0xff6a);
-    const char *title=conspiracy?menu_get_string(394):target>=0?game_get_participant(target)->name:house_objects[object].name;
+    const char *title=conspiracy?menu_get_string(394):target>=0?game_get_participant(target)->name:menu_get_string(350);
     font_draw_text(title,398,53,0xff6a,1);
-    font_draw_text("X",614,53,0xffff,1);
+    artwork_region(33,0,0,16,16,610,52,16,16);
     for(int i=0;i<count;i++) {
         const char *text=conspiracy?game_get_participant(actions[i])->name:menu_get_string(actions[i]);
         window_draw_rect(396,76+i*21,228,19,0x19ad);
@@ -108,7 +116,7 @@ void house_input_click(int x, int y) {
         int sx,sy; house_view_project(house_objects[i].x,house_objects[i].y,&sx,&sy);
         if(x>=sx-42*scale && x<sx+42*scale && y>=sy-60*scale && y<sy+10*scale) {
             object=i;
-            for(int j=0;j<5 && house_objects[i].actions[j];j++)actions[count++]=house_objects[i].actions[j];
+            for(int j=0;j<8 && house_objects[i].actions[j];j++)actions[count++]=house_objects[i].actions[j];
             return;
         }
     }

@@ -25,6 +25,9 @@
 #include "dialogue.h"
 #include "menu.h"
 #include "profile.h"
+#include "hud.h"
+#include "house_input.h"
+#include "house_objects.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -756,6 +759,49 @@ int selftest_run(void) {
                     "FSM: Varrer Cozinha (403) sobe Aceitacao (STRING 356)");
         simulation_shutdown();
         test_assert(1, "cozinha/mesa validada sem inventario nem mercado inventados");
+    }
+
+    /* 17c. Frente 9: HUD fiel, foto do jogador e painel de acoes completo.
+     * STRINGS 300/301-307/308/309/310/311/312/349/350/355-363/450;
+     * acoes sociais 380-392 e de objeto 399-416; retratos GRAPH 27/31/33. */
+    {
+        test_assert(!strcmp(hud_day_name(2), menu_get_string(303)) &&
+                    !strcmp(hud_day_name(2), "Terça-Feira") &&
+                    !strcmp(menu_get_string(300), "Dia") &&
+                    !strcmp(menu_get_string(309), "Características") &&
+                    !strcmp(menu_get_string(310), "Relacionamentos") &&
+                    !strcmp(menu_get_string(349), "Ajuda") &&
+                    !strcmp(menu_get_string(350), "Menu") &&
+                    !strcmp(hud_need_label(0), menu_get_string(355)) &&
+                    !strcmp(hud_need_label(4), menu_get_string(363)) &&
+                    !strcmp(hud_status_label(true), menu_get_string(311)) &&
+                    !strcmp(hud_status_label(false), menu_get_string(312)),
+                    "hud: textos de dia/medidores/pausa vem das strings originais");
+        const char *fmt450 = menu_get_string(450);
+        test_assert(strstr(fmt450, "Líder da Semana") != NULL &&
+                    hud_portrait_index(0) == 0 && hud_portrait_index(11) == 11 &&
+                    hud_portrait_index(-1) == -1 && hud_portrait_index(12) == -1 &&
+                    hud_portrait_index(99) == -1,
+                    "hud: foto usa indice 0..11 do atlas original com fallback seguro");
+        int social_ok = 1;
+        for (int id = 380; id <= 392; id++) {
+            const char *label = menu_get_string(id);
+            if (!label || !strcmp(label, "???") || !strlen(label)) social_ok = 0;
+        }
+        test_assert(social_ok && house_input_action_count() == 0,
+                    "hud: 13 acoes sociais 380-392 tem rotulos da tabela");
+        int seen[417] = {0};
+        for (int i = 0; i < house_objects_count; i++)
+            for (int j = 0; j < 8 && house_objects[i].actions[j]; j++)
+                seen[house_objects[i].actions[j]] = 1;
+        int object_ok = 1;
+        for (int id = 399; id <= 416; id++) {
+            const char *label = menu_get_string(id);
+            if (!seen[id] || !label || !strcmp(label, "???") || !strlen(label))
+                object_ok = 0;
+        }
+        test_assert(object_ok,
+                    "hud: painel de objetos cobre todas as acoes 399-416 da tabela");
     }
 
     /* 18. Cleanup */
