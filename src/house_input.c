@@ -27,7 +27,7 @@ Participant *house_input_at(int x, int y) {
     Participant *front = NULL;
     float scale = house_view_scale();
     float radius2 = 17*17*scale*scale;
-    for (int i = 0; i < gs->participant_count; ++i) {
+    for (int i = 0; i < gs->participant_count && i < GAME_MAX_PARTICIPANTS; ++i) {
         Participant *p = &gs->participants[i];
         if (p->state == PARTICIPANT_STATE_ELIMINATED) continue;
         int sx, sy; house_view_project(p->x,p->y,&sx,&sy);
@@ -55,9 +55,13 @@ bool house_input_menu_open(void) { return count>0; }
 int house_input_target(void) { return target; }
 int house_input_action_count(void) { return count; }
 int house_input_action_id(int row) { return row>=0 && row<count ? actions[row] : -1; }
+static const char *participant_name(int id) {
+    Participant *p = game_get_participant(id);
+    return p ? p->name : menu_get_string(350);
+}
 const char *house_input_action_label(int row) {
     if(row<0 || row>=count)return menu_get_string(350);
-    return conspiracy ? game_get_participant(actions[row])->name
+    return conspiracy ? participant_name(actions[row])
                       : menu_get_string(actions[row]);
 }
 static bool act(int row) {
@@ -83,11 +87,11 @@ void house_input_render(void) {
     if(!count)return;
     window_draw_rect(388,43,244,34+count*21,0x0868);
     window_draw_rect(388,43,244,2,0xff6a);
-    const char *title=conspiracy?menu_get_string(394):target>=0?game_get_participant(target)->name:menu_get_string(350);
+    const char *title=conspiracy?menu_get_string(394):target>=0?participant_name(target):menu_get_string(350);
     font_draw_text(title,398,53,0xff6a,1);
     artwork_region(33,0,0,16,16,610,52,16,16);
     for(int i=0;i<count;i++) {
-        const char *text=conspiracy?game_get_participant(actions[i])->name:menu_get_string(actions[i]);
+        const char *text=conspiracy?participant_name(actions[i]):menu_get_string(actions[i]);
         window_draw_rect(396,76+i*21,228,19,0x19ad);
         bool enabled=conspiracy || target<0 || autonomy_action_available(simulation_player(),target,actions[i]);
         font_draw_text(text,403,80+i*21,enabled?0xffff:0x7bef,1);
@@ -105,7 +109,7 @@ void house_input_click(int x, int y) {
     house_input_close();
     if(y<HOUSE_SCENE_TOP || y>=HOUSE_SCENE_BOTTOM)return;
     Participant *clicked=house_input_at(x,y);
-    if(clicked && clicked->id!=simulation_player()) {
+    if(clicked && clicked->id>=0 && clicked->id<12 && clicked->id!=simulation_player()) {
         g_selected=clicked; target=clicked->id;
         for(int id=380;id<=392;id++)actions[count++]=id;
         return;

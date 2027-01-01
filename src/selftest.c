@@ -41,6 +41,8 @@
 #include "house_input.h"
 #include "house_objects.h"
 #include "input.h"
+#include "window.h"
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -1627,6 +1629,31 @@ int selftest_run(void) {
           test_assert(strstr(sl.line[1], ": 0") != NULL &&
                       strstr(sl.line[3], ": 0") != NULL,
                       "frente25: status_lines ignora necessidade NaN/infinita"); }
+        { FILE *cf = fopen("/tmp/bbb-f26.cfg", "w");
+          fputs("volume=2147483648\ngame_speed=abc\nshow_walls=garbage\n"
+                "fullscreen=yes\ndifficulty=2\n", cf); fclose(cf);
+          Config cc; config_load(&cc, "/tmp/bbb-f26.cfg");
+          test_assert(cc.volume == 100 && cc.game_speed == 1 &&
+                      cc.show_walls && cc.fullscreen && cc.difficulty == 2,
+                      "frente26: config ignora overflow/lixo, mantem default"); }
+        { uint16_t px[4] = {1,2,3,4};
+          bool was_init = window_get_framebuffer() != NULL;
+          if (!was_init) window_init();
+          window_clear(0);
+          window_blit(px, 2, 2, -100, 0);      /* copy_count negativo */
+          window_blit(px, 2, 2, INT_MAX, 0);   /* overflow dst+src */
+          window_blit(px, -2, 2, 0, 0);
+          window_blit_scaled(px, 2, 2, 0, 0, 0, 10);
+          window_blit_rect(px, 2, 2, 0, 0, -1, INT_MAX, 0, 0);
+          window_draw_rect(0, 0, INT_MAX, INT_MAX, 0x1234);
+          test_assert(window_get_pixel(0, 0) == 0x1234 &&
+                      window_get_pixel(window_get_width()-1,
+                                       window_get_height()-1) == 0x1234,
+                      "frente26: window blit/rect recusam tamanho invalido");
+          if (!was_init) window_shutdown(); }
+        test_assert(house_input_action_label(999) != NULL &&
+                    house_input_action_label(-1) != NULL,
+                    "frente26: house_input label fora da faixa nao deref NULL");
     }
 
     /* 18. Cleanup */

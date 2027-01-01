@@ -92,10 +92,16 @@ void window_clear_rgb(uint8_t r, uint8_t g, uint8_t b)
 /* Direct blit: copy RGB565 pixels at (dst_x, dst_y) */
 void window_blit(uint16_t *pixels, int src_w, int src_h, int dst_x, int dst_y)
 {
-    if (!g_window.initialized || !g_window.framebuffer || !pixels) {
+    if (!g_window.initialized || !g_window.framebuffer || !pixels ||
+        src_w <= 0 || src_h <= 0) {
         return;
     }
-    
+    /* totalmente fora (somas em 64 bits: dst extremo nao transborda) */
+    if ((long long)dst_x + src_w <= 0 || (long long)dst_y + src_h <= 0 ||
+        dst_x >= g_window.width || dst_y >= g_window.height) {
+        return;
+    }
+
     /* Clip to screen bounds */
     int start_sy = 0;
     int start_sx = 0;
@@ -128,7 +134,7 @@ void window_blit(uint16_t *pixels, int src_w, int src_h, int dst_x, int dst_y)
         int dx_offset = dy * g_window.width + start_dx;
         int copy_count = max_sx - start_sx;
         
-        if (dy >= 0 && dy < g_window.height) {
+        if (copy_count > 0 && dy >= 0 && dy < g_window.height) {
             memcpy(&g_window.framebuffer[dx_offset], 
                    &pixels[sx_offset],
                    copy_count * sizeof(uint16_t));
@@ -140,10 +146,12 @@ void window_blit(uint16_t *pixels, int src_w, int src_h, int dst_x, int dst_y)
 void window_blit_scaled(uint16_t *pixels, int src_w, int src_h,
                         int dst_x, int dst_y, int dst_w, int dst_h)
 {
-    if (!g_window.initialized || !g_window.framebuffer || !pixels) {
+    if (!g_window.initialized || !g_window.framebuffer || !pixels ||
+        src_w <= 0 || src_h <= 0 || dst_w <= 0 || dst_h <= 0 ||
+        src_w > 8192 || src_h > 8192) {
         return;
     }
-    
+
     /* Scale factors (fixed-point) */
     int scale_x = (src_w << 16) / (dst_w > 0 ? dst_w : 1);
     int scale_y = (src_h << 16) / (dst_h > 0 ? dst_h : 1);
@@ -173,10 +181,13 @@ void window_blit_rect(uint16_t *pixels, int src_w, int src_h,
                       int src_x, int src_y, int src_rect_w, int src_rect_h,
                       int dst_x, int dst_y)
 {
-    if (!g_window.initialized || !g_window.framebuffer || !pixels) {
+    if (!g_window.initialized || !g_window.framebuffer || !pixels ||
+        src_w <= 0 || src_h <= 0 || src_rect_w <= 0 || src_rect_h <= 0) {
         return;
     }
-    
+    if (src_rect_w > 8192) src_rect_w = 8192;
+    if (src_rect_h > 8192) src_rect_h = 8192;
+
     for (int ry = 0; ry < src_rect_h; ry++) {
         int sy = src_y + ry;
         int dy = dst_y + ry;
@@ -299,9 +310,16 @@ uint16_t window_get_pixel(int x, int y)
 
 void window_draw_rect(int x, int y, int w, int h, uint16_t rgb565)
 {
-    for (int dy = y; dy < y + h; dy++) {
-        for (int dx = x; dx < x + w; dx++) {
-            window_set_pixel(dx, dy, rgb565);
+    if (w <= 0 || h <= 0) return;
+    /* clip antes do loop: rect gigante nao vira hang nem overflow y+h */
+    long long x1 = x, y1 = y, x2 = (long long)x + w, y2 = (long long)y + h;
+    if (x1 < 0) x1 = 0;
+    if (y1 < 0) y1 = 0;
+    if (x2 > g_window.width) x2 = g_window.width;
+    if (y2 > g_window.height) y2 = g_window.height;
+    for (long long dy = y1; dy < y2; dy++) {
+        for (long long dx = x1; dx < x2; dx++) {
+            window_set_pixel((int)dx, (int)dy, rgb565);
         }
     }
 }

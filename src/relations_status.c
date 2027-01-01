@@ -113,6 +113,7 @@ int relations_status_selftest(void) {
     if (relations_get_pair_string_id(0, 1, false) != relations_pair_string_id(0, 1, false)) failures++;
     if (relations_pair_status_string_id(0, 1, false) != relations_pair_string_id(0, 1, false)) failures++;
 
+    relations_reset(); /* nao vaza afinidade de teste p/ o jogo */
     if (failures == 0) {
         printf("relations_status_selftest: PASS\n");
     } else {

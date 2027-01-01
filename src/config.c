@@ -3,6 +3,8 @@
 #include "sound.h"
 
 #include <ctype.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,12 +26,26 @@ static void trim(char *s)
     }
 }
 
-static bool parse_bool(const char *s)
+/* 1=true, 0=false, -1=lixo (linha ignorada, mantem o default) */
+static int parse_bool(const char *s)
 {
-    return strcmp(s, "1") == 0 ||
-           strcmp(s, "true") == 0 ||
-           strcmp(s, "on") == 0 ||
-           strcmp(s, "yes") == 0;
+    if (strcmp(s, "1") == 0 || strcmp(s, "true") == 0 ||
+        strcmp(s, "on") == 0 || strcmp(s, "yes") == 0) return 1;
+    if (strcmp(s, "0") == 0 || strcmp(s, "false") == 0 ||
+        strcmp(s, "off") == 0 || strcmp(s, "no") == 0) return 0;
+    return -1;
+}
+
+/* Conversao sem validacao era UB em overflow e 0 silencioso em lixo. */
+static bool parse_int(const char *s, int *out)
+{
+    char *end = NULL;
+    errno = 0;
+    long v = strtol(s, &end, 10);
+    if (errno != 0 || end == s || *end != '\0' ||
+        v < INT_MIN || v > INT_MAX) return false;
+    *out = (int)v;
+    return true;
 }
 
 static void clamp_config(Config *c)
@@ -77,6 +93,12 @@ bool config_load(Config *config, const char *path)
     }
 
     while (fgets(line, sizeof(line), f) != NULL) {
+        if (strchr(line, '\n') == NULL && !feof(f)) {
+            /* linha longa demais: consome o resto e ignora a entrada */
+            int ch;
+            while ((ch = fgetc(f)) != EOF && ch != '\n') { }
+            continue;
+        }
         trim(line);
         if (line[0] == '\0' || line[0] == '#') {
             continue;
@@ -94,17 +116,17 @@ bool config_load(Config *config, const char *path)
         trim(value);
 
         if (strcmp(key, "volume") == 0) {
-            config->volume = atoi(value);
+            parse_int(value, &config->volume);
         } else if (strcmp(key, "game_speed") == 0) {
-            config->game_speed = atoi(value);
+            parse_int(value, &config->game_speed);
         } else if (strcmp(key, "fullscreen") == 0) {
-            config->fullscreen = parse_bool(value);
+            { int b = parse_bool(value); if (b >= 0) config->fullscreen = b != 0; }
         } else if (strcmp(key, "difficulty") == 0) {
-            config->difficulty = atoi(value);
+            parse_int(value, &config->difficulty);
         } else if (strcmp(key, "day_minutes") == 0) {
-            config->day_minutes = atoi(value);
+            parse_int(value, &config->day_minutes);
         } else if (strcmp(key, "show_walls") == 0) {
-            config->show_walls = parse_bool(value);
+            { int b = parse_bool(value); if (b >= 0) config->show_walls = b != 0; }
         }
     }
 
