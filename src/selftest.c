@@ -2,6 +2,7 @@
 #include "game.h"
 #include "fsm.h"
 #include "save.h"
+#include "save_endian.h"
 #include "relations.h"
 #include "prova.h"
 #include "walk.h"
@@ -14,6 +15,7 @@
 #include <math.h>
 #include "object.h"
 #include "diary.h"
+#include "confessional.h"
 #include "rooms.h"
 #include "party.h"
 #include "angel.h"
@@ -245,7 +247,9 @@ int selftest_run(void) {
     }
     relations_shutdown();
 
-    /* 13. Rodada 34: personality roundtrip + bloco de save com tamanho real */
+    /* 13. Rodada 34: personality roundtrip + frente 8 (save fiel ao decomp:
+     * layout fixo 6710 bytes, blocos A/B 134/284, short+int 6 bytes,
+     * 12 registros de agente de 503 bytes, little-endian). */
     {
         Object obj = {7, 0, 0, 0x1234u};
         object_set_personality(&obj, PERSONALITY_WITCH);
@@ -257,18 +261,146 @@ int selftest_run(void) {
                     "personality invalida vira NONE");
     }
     {
-        int bloco[8], lido[8];
-        bloco[0] = (int)sizeof(bloco);
-        for (int i = 1; i < 8; i++) bloco[i] = i * 111;
+        /* save_endian.h: little-endian explicito (evidencia: x86 original) */
+        uint8_t b4[4], b2[2];
+        le32_write(b4, 0x01020304u);
+        le16_write(b2, 0xABCDu);
+        test_assert(b4[0] == 0x04 && b4[1] == 0x03 &&
+                    b4[2] == 0x02 && b4[3] == 0x01 &&
+                    le32_read(b4) == 0x01020304u &&
+                    b2[0] == 0xCD && b2[1] == 0xAB &&
+                    le16_read(b2) == 0xABCDu,
+                    "save: le16/le32 gravam little-endian");
+    }
+    {
+        /* Save_MakeFilename @ 004216f0: "%s\\Savegame.sav" + magic em +0x100 */
+        char path[264];
+        test_assert(Save_MakeFilename(path, sizeof path, "C:/BBB") == 1 &&
+                    strcmp(path, "C:/BBB\\Savegame.sav") == 0 &&
+                    le32_read((uint8_t *)path + 0x100) == SAVE_MAGIC &&
+                    Save_MakeFilename(path, 263, "C:/BBB") == 0,
+                    "save: MakeFilename usa formato original e magic em +0x100");
+        test_assert(Save_Validate("/tmp/nao-existe-bbb.sav") == 0,
+                    "save: Validate rejeita arquivo inexistente");
+    }
+    {
+        /* Save_Read/WriteBlockA/B (00421bc0/00421c60) e ShortInt (00421d20):
+         * tamanhos fixos do decomp, sem prefixo de tamanho inventado. */
+        SaveBlockA a = {{0}}, a2 = {{0}};
+        SaveBlockB b = {{0}}, b2 = {{0}};
+        for (int i = 0; i < SAVE_BLOCK_A_SIZE; i++) a.data[i] = (uint8_t)(i * 3 + 1);
+        for (int i = 0; i < SAVE_BLOCK_B_SIZE; i++) b.data[i] = (uint8_t)(i * 5 + 7);
         FILE *fp = tmpfile();
-        int ok = fp && Save_WriteBlockA(bloco, fp) == 1;
-        if (fp) { rewind(fp); ok = ok && Save_ReadBlockA(lido, fp) == 1; }
-        test_assert(ok && memcmp(bloco, lido, sizeof(bloco)) == 0,
-                    "save bloco A roundtrip tamanho real");
-        int invalido[2] = {0, 1};
-        test_assert(fp && Save_WriteBlockB(invalido, fp) == 0,
-                    "save bloco tamanho invalido rejeitado");
-        if (fp) fclose(fp);
+        int ok = fp && Save_WriteBlockA(&a, fp) == 1 &&
+                 Save_WriteBlockB(&b, fp) == 1 &&
+                 ftell(fp) == (long)(SAVE_BLOCK_A_SIZE + SAVE_BLOCK_B_SIZE);
+        if (fp) {
+            rewind(fp);
+            ok = ok && Save_ReadBlockA(&a2, fp) == 1 &&
+                 Save_ReadBlockB(&b2, fp) == 1;
+            fclose(fp);
+        }
+        test_assert(ok && memcmp(a.data, a2.data, SAVE_BLOCK_A_SIZE) == 0 &&
+                    memcmp(b.data, b2.data, SAVE_BLOCK_B_SIZE) == 0,
+                    "save: bloco A=134 e bloco B=284 roundtrip sem prefixo");
+
+        SaveShortIntBlock s, s2;
+        memset(&s, 0, sizeof s);
+        memset(&s2, 0, sizeof s2);
+        uint8_t want[6] = {0x34, 0x12, 0xEF, 0xBE, 0xAD, 0xDE};
+        le16_write((uint8_t *)&s + 0x44, 0x1234);
+        le32_write((uint8_t *)&s + 0x58, 0xDEADBEEFu);
+        uint8_t got[6] = {0};
+        fp = tmpfile();
+        ok = fp && Save_WriteShortInt(&s, fp) == 1 && ftell(fp) == 6;
+        if (fp) {
+            rewind(fp);
+            ok = ok && fread(got, sizeof got, 1, fp) == 1;
+            rewind(fp);
+            ok = ok && Save_ReadShortInt(&s2, fp) == 1;
+            fclose(fp);
+        }
+        test_assert(ok && memcmp(got, want, sizeof got) == 0 &&
+                    le16_read((uint8_t *)&s2 + 0x44) == 0x1234 &&
+                    le32_read((uint8_t *)&s2 + 0x58) == 0xDEADBEEFu,
+                    "save: ShortInt grava short@0x44 + int@0x58 (6 bytes LE)");
+    }
+    {
+        /* Layout do arquivo original + preservacao byte-a-byte dos blocos
+         * opacos (meta A/B, bloco A/B, short blocks). */
+        const char *sp = "/tmp/bbb-layout.sav";
+        uint8_t ma[SAVE_OBJ_META_A_SIZE], mb[SAVE_OBJ_META_B_SIZE];
+        uint8_t ba[SAVE_BLOCK_A_SIZE], bb[SAVE_BLOCK_B_SIZE];
+        uint8_t sa[SAVE_SHORT_INT_SIZE], sb[SAVE_SHORT_INT_SIZE];
+        uint8_t ga[SAVE_OBJ_META_A_SIZE], gb[SAVE_OBJ_META_B_SIZE];
+        uint8_t ca[SAVE_BLOCK_A_SIZE], cb[SAVE_BLOCK_B_SIZE];
+        uint8_t ra[SAVE_SHORT_INT_SIZE], rb[SAVE_SHORT_INT_SIZE];
+        uint8_t zero[SAVE_BLOCK_A_SIZE] = {0};
+        for (int i = 0; i < SAVE_OBJ_META_A_SIZE; i++) ma[i] = (uint8_t)(0xA0 + i);
+        for (int i = 0; i < SAVE_OBJ_META_B_SIZE; i++) mb[i] = (uint8_t)(0xB0 + i);
+        for (int i = 0; i < SAVE_BLOCK_A_SIZE; i++) ba[i] = (uint8_t)(0x30 + i);
+        for (int i = 0; i < SAVE_BLOCK_B_SIZE; i++) bb[i] = (uint8_t)(0x50 + i);
+        for (int i = 0; i < SAVE_SHORT_INT_SIZE; i++) { sa[i] = (uint8_t)(0x60 + i); sb[i] = (uint8_t)(0x70 + i); }
+        Save_SetRawMetaA(ma); Save_SetRawMetaB(mb);
+        Save_SetRawBlockA(ba); Save_SetRawBlockB(bb);
+        Save_SetRawShortBlocks(sa, sb);
+        GameState *gs = game_get_state();
+        test_assert(Save_Save(sp) == 1 && Save_Validate(sp) == 1,
+                    "save: arquivo completo grava e valida magic");
+        uint8_t hdr[SAVE_FIXED_SIZE];
+        FILE *fp = fopen(sp, "rb");
+        int ok = fp && fread(hdr, sizeof hdr, 1, fp) == 1;
+        long fsz = fp ? ftell(fp) : -1;
+        if (fp) {
+            fseek(fp, 0, SEEK_END);
+            long end = ftell(fp);
+            ok = ok && fsz == (long)SAVE_FIXED_SIZE && end >= fsz;
+            fclose(fp);
+        }
+        int count = gs ? gs->participant_count : 0;
+        int ext_ok = 1;
+        if (count > SAVE_AGENT_COUNT) {
+            fp = fopen(sp, "rb");
+            ext_ok = fp != NULL;
+            if (fp) {
+                uint8_t m[4] = {0};
+                if (fseek(fp, (long)SAVE_FIXED_SIZE, SEEK_SET) != 0 ||
+                    fread(m, 4, 1, fp) != 1) ext_ok = 0;
+                ext_ok = ext_ok && le32_read(m) == 0x45585431u;
+                fclose(fp);
+            }
+        }
+        test_assert(ok &&
+                    le32_read(hdr + 0) == SAVE_MAGIC &&
+                    memcmp(hdr + 4 + SAVE_GLOBAL_STATE_SIZE, ma, sizeof ma) == 0 &&
+                    memcmp(hdr + 4 + SAVE_GLOBAL_STATE_SIZE + SAVE_OBJ_META_A_SIZE, mb, sizeof mb) == 0 &&
+                    memcmp(hdr + 0xF4, ba, sizeof ba) == 0 &&
+                    memcmp(hdr + 0xF4 + SAVE_BLOCK_A_SIZE, bb, sizeof bb) == 0 &&
+                    memcmp(hdr + 0x296, sa, sizeof sa) == 0 &&
+                    memcmp(hdr + 0x29C, sb, sizeof sb) == 0 &&
+                    count > 0 &&
+                    memcmp(hdr + 0x2A2, gs->participants[0].name,
+                           strlen(gs->participants[0].name)) == 0 &&
+                    ext_ok,
+                    "save: offsets originais 0x8C/0xC0/0xF4/0x17A/0x296/0x29C/0x2A2 e extensao >12");
+        Save_SetRawMetaA(zero); Save_SetRawMetaB(zero);
+        Save_SetRawBlockA(zero); Save_SetRawBlockB(zero);
+        uint8_t z6[6] = {0};
+        Save_SetRawShortBlocks(z6, z6);
+        test_assert(Save_Load(sp) == 1,
+                    "save: carrega arquivo de layout original");
+        Save_GetRawMetaA(ga); Save_GetRawMetaB(gb);
+        Save_GetRawBlockA(ca); Save_GetRawBlockB(cb);
+        Save_GetRawShortBlocks(ra, rb);
+        test_assert(memcmp(ga, ma, sizeof ma) == 0 &&
+                    memcmp(gb, mb, sizeof mb) == 0 &&
+                    memcmp(ca, ba, sizeof ba) == 0 &&
+                    memcmp(cb, bb, sizeof bb) == 0 &&
+                    memcmp(ra, sa, sizeof sa) == 0 &&
+                    memcmp(rb, sb, sizeof sb) == 0 &&
+                    game_get_state()->participant_count == count,
+                    "save: MetaA/B, BlocoA/B e shorts preservam bytes no load");
+        remove(sp);
     }
 
     /* 14. Rodada 40: diario/comodos/festa/anjo/mercado/bigfone/ranking/voto publico */
@@ -819,6 +951,131 @@ int selftest_run(void) {
         test_assert(entrou && varreu,
                     "hud: Entrar (416) e Varrer Sala (402) executam no FSM");
         simulation_shutdown();
+    }
+
+    /* 19. Frente 11: confessionario/diario. Unica evidencia original de
+     * texto e STRING 413 "Falar com o Publico" (objeto 13363 Confessionario,
+     * FSM CONFESS); nao existe prosa de diario no DAT [STRINGS] (313 IDs). */
+    {
+        test_assert(diary_init() && diary_init() && diary_count() == 0,
+                    "diary: init idempotente");
+        test_assert(diary_add(1, 2, 14, 50, "teste diario") &&
+                    diary_count() == 1 && diary_get(0) &&
+                    diary_get(0)->participant_id == 1 &&
+                    diary_get(0)->day == 2 && diary_get(0)->hour == 14 &&
+                    diary_get(0)->mood == 50 &&
+                    !strcmp(diary_get(0)->text, "teste diario"),
+                    "diary: add basico");
+        test_assert(!diary_add(1, 1, 1, 0, NULL) &&
+                    !diary_add(1, 1, 1, 0, "") &&
+                    !diary_add(-1, 1, 1, 0, "teste") &&
+                    !diary_add(1, -1, 1, 0, "teste") &&
+                    !diary_add(1, 1, -1, 0, "teste") &&
+                    !diary_add(1, 1, 24, 0, "teste") &&
+                    diary_add(1, 1, 0, 0, "teste") &&
+                    diary_add(1, 1, 23, 0, "teste"),
+                    "diary: rejeita nulo/vazio/negativo/dia/hora fora de 0..23");
+        diary_clear();
+        test_assert(diary_add(1, 2, 14, 200, "teste alto") &&
+                    diary_get(0) && diary_get(0)->mood == 100,
+                    "diary: clamp mood alto");
+        diary_clear();
+        test_assert(diary_add(1, 2, 14, -200, "teste baixo") &&
+                    diary_get(0) && diary_get(0)->mood == -100,
+                    "diary: clamp mood baixo");
+        diary_clear();
+        {
+            char big[DIARY_TEXT_MAX + 5];
+            memset(big, 'x', sizeof(big) - 1);
+            big[sizeof(big) - 1] = '\0';
+            test_assert(diary_add(1, 2, 14, 0, big) && diary_get(0) &&
+                        strlen(diary_get(0)->text) == DIARY_TEXT_MAX - 1 &&
+                        diary_get(0)->text[DIARY_TEXT_MAX - 1] == '\0',
+                        "diary: truncamento no limite do texto");
+        }
+        diary_clear();
+        test_assert(diary_add(3, 5, 10, 0, "teste a") &&
+                    diary_add(4, 5, 11, 0, "teste b") &&
+                    diary_add(3, 6, 12, 0, "teste c") &&
+                    diary_count_for(3) == 2 && diary_count_for(4) == 1 &&
+                    diary_count_for(99) == 0 &&
+                    diary_last_for(3) && diary_last_for(3)->day == 6 &&
+                    diary_last_for(999) == NULL &&
+                    diary_find_last(3, 5) && diary_find_last(3, 5)->hour == 10 &&
+                    diary_find_last(3, 7) == NULL &&
+                    diary_find_last(-1, 5) == NULL &&
+                    diary_get(-1) == NULL && diary_get(diary_count()) == NULL,
+                    "diary: count_for/last_for/find_last/limites");
+        diary_clear();
+        {
+            char label[32];
+            int i;
+            for (i = 0; i <= DIARY_CAPACITY; i++) {
+                snprintf(label, sizeof(label), "teste %d", i);
+                if (!diary_add(1, 1, 0, 0, label)) break;
+            }
+            int order_ok = diary_count() == DIARY_CAPACITY &&
+                diary_get(0) && !strcmp(diary_get(0)->text, "teste 1") &&
+                diary_get(DIARY_CAPACITY - 1) &&
+                !strcmp(diary_get(DIARY_CAPACITY - 1)->text,
+                        label);
+            for (int j = 0; order_ok && j < DIARY_CAPACITY; j++) {
+                char expected[32];
+                snprintf(expected, sizeof(expected), "teste %d", j + 1);
+                if (!diary_get(j) || strcmp(diary_get(j)->text, expected) != 0)
+                    order_ok = 0;
+            }
+            test_assert(i == DIARY_CAPACITY + 1 && order_ok,
+                        "diary: buffer circular sobrescreve e mantem ordem logica");
+        }
+        diary_clear();
+        test_assert(diary_count() == 0 && diary_get(0) == NULL,
+                    "diary: clear zera entradas");
+        diary_shutdown();
+        test_assert(!diary_add(1, 1, 1, 0, "teste") && diary_count() == 0,
+                    "diary: shutdown bloqueia add");
+        diary_init();
+        test_assert(diary_add(1, 2, 14, 0, "teste dump 1") &&
+                    diary_add(2, 2, 15, 0, "teste dump 2") &&
+                    diary_dump("/tmp/bbb-diary-f11.txt"),
+                    "diary: dump de duas entradas");
+        {
+            FILE *df = fopen("/tmp/bbb-diary-f11.txt", "r");
+            int lines = 0, c;
+            while (df && (c = fgetc(df)) != EOF)
+                if (c == '\n') lines++;
+            if (df) fclose(df);
+            test_assert(lines == 2, "diary: dump roundtrip com uma linha por entrada");
+            unlink("/tmp/bbb-diary-f11.txt");
+        }
+        diary_clear();
+        test_assert(confessional_text_for_action(413) &&
+                    !strcmp(confessional_text_for_action(413),
+                            menu_get_string(413)) &&
+                    !strcmp(confessional_text_for_action(413),
+                            "Falar com o Público") &&
+                    confessional_text_for_action(412) == NULL,
+                    "confessionario: texto original STRING 413 somente na acao 413");
+        simulation_init(2002);
+        simulation_choose(5); simulation_dismiss();
+        simulation_profile(3); simulation_dismiss();
+        {
+            GameState *g11 = game_get_state();
+            Needs *n11 = simulation_needs();
+            n11[1].acceptance = 80; n11[1].sleep = 80; n11[1].hunger = 80;
+            n11[1].hygiene = 80; n11[1].fun = 40;
+            g11->participants[1].x = 64; g11->participants[1].y = 359;
+            g11->participants[1].state = PARTICIPANT_STATE_ALIVE;
+            walk_reset();
+            autonomy_object(1, 413, 64, 359);
+            simulation_update(0.2f);
+            test_assert(diary_count_for(1) == 1 &&
+                        diary_last_for(1) &&
+                        !strcmp(diary_last_for(1)->text, menu_get_string(413)),
+                        "confessionario: acao 413 no FSM grava entrada com STRING 413");
+        }
+        simulation_shutdown();
+        diary_shutdown();
     }
 
     /* 18. Cleanup */

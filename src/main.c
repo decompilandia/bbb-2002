@@ -44,6 +44,7 @@
 #include "daycycle.h"
 #include "prova.h"
 #include "eventlog.h"
+#include "diary.h"
 #include "config.h"
 #include "screenshot.h"
 #include "audio_events.h"
@@ -78,6 +79,7 @@ static void modules_init(void) {
     simulation_set_day_minutes(g_config.day_minutes);
     g_applied_day = g_config.day_minutes;
     hud_init(); screenshot_init("");
+    diary_init();
     g_tick = 0;
 #ifndef BBB_SDL_STUB
     audio_events_init();
@@ -93,6 +95,7 @@ static void modules_shutdown(void) {
     audio_events_shutdown();
     simulation_shutdown(); daycycle_shutdown(); relations_shutdown();
     house_input_shutdown(); hud_shutdown(); eventlog_shutdown();
+    diary_shutdown();
 }
 
 /* Config constants from [CONST] section */

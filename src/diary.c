@@ -55,6 +55,12 @@ bool diary_add(int participant_id, int day, int hour, int mood, const char *text
     if (participant_id < 0) {
         return false;
     }
+    if (day < 0) {
+        return false;
+    }
+    if (hour < DIARY_HOUR_MIN || hour > DIARY_HOUR_MAX) {
+        return false;
+    }
     if (text == NULL || text[0] == '\0') {
         return false;
     }
@@ -116,6 +122,20 @@ const DiaryEntry *diary_last_for(int participant_id) {
         int phys = logical_to_physical(i);
         if (s_entries[phys].participant_id == participant_id) {
             return &s_entries[phys];
+        }
+    }
+    return NULL;
+}
+
+const DiaryEntry *diary_find_last(int participant_id, int day) {
+    if (!s_initialized || participant_id < 0 || day < 0) {
+        return NULL;
+    }
+    for (int i = s_count - 1; i >= 0; i--) {
+        int phys = logical_to_physical(i);
+        const DiaryEntry *e = &s_entries[phys];
+        if (e->participant_id == participant_id && e->day == day) {
+            return e;
         }
     }
     return NULL;

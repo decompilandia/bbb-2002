@@ -10,6 +10,7 @@
 #include "simulation.h"
 #include "menu.h"
 #include "roster.h"
+#include "confessional.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -271,6 +272,8 @@ static void object_effect(int id,Needs *n,float dt) {
     if(!a->resolved) {
         a->resolved=true;
         simulation_popularity_add(id,act==414?-8:act==400?-1:2);
+        if(act==413) confessional_record(id,game_get_day(),
+            (int)(daycycle_get_time()/10+6)%24,(int)n->fun);
         if(act==414 && simulation_leader()>=0) {
             relations_add_affinity(simulation_leader(),id,-15); witness(id,simulation_leader());
         }
