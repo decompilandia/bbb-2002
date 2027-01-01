@@ -25,6 +25,7 @@
 #include "dat.h"
 #include "talk.h"
 #include "dialogue.h"
+#include "portmaster.h"
 #include "menu.h"
 #include "profile.h"
 #include "hud.h"
@@ -1085,6 +1086,63 @@ int selftest_run(void) {
         }
         simulation_shutdown();
         diary_shutdown();
+    }
+
+    /* 20. Frente 12: PortMaster — integridade dos DATs originais (SHA-256
+     * conferido nos arquivos extraidos/) e contrato do launcher. */
+    {
+        char hex[65];
+        FILE *sf = fopen("/tmp/bbb-portmaster-abc.txt", "wb");
+        if (sf) { fputs("abc", sf); fclose(sf); }
+        bool sha_ok = portmaster_sha256_file("/tmp/bbb-portmaster-abc.txt", hex) &&
+            !strcmp(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        unlink("/tmp/bbb-portmaster-abc.txt");
+        sf = fopen("/tmp/bbb-portmaster-empty.txt", "wb");
+        if (sf) fclose(sf);
+        sha_ok = sha_ok && portmaster_sha256_file("/tmp/bbb-portmaster-empty.txt", hex) &&
+            !strcmp(hex, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        unlink("/tmp/bbb-portmaster-empty.txt");
+        test_assert(sha_ok, "portmaster: SHA-256 vetores conhecidos");
+
+        const char *dat_path = NULL;
+        if (access("extracted/BBB.DAT", R_OK) == 0) dat_path = "extracted/BBB.DAT";
+        else if (access("../extracted/BBB.DAT", R_OK) == 0) dat_path = "../extracted/BBB.DAT";
+        test_assert(dat_path && portmaster_verify_dat(dat_path) == PORTMASTER_OK &&
+                    portmaster_sha256_file(dat_path, hex) &&
+                    !strcmp(hex, PORTMASTER_BBB_DAT_SHA256),
+                    "portmaster: BBB.DAT original 24261121 bytes confere");
+        test_assert(portmaster_verify_file(dat_path, 1, PORTMASTER_BBB_DAT_SHA256) ==
+                    PORTMASTER_ERR_SIZE &&
+                    portmaster_verify_file(dat_path, PORTMASTER_BBB_DAT_SIZE,
+                        "0000000000000000000000000000000000000000000000000000000000000000") ==
+                    PORTMASTER_ERR_HASH &&
+                    portmaster_verify_dat("/tmp/bbb-portmaster-nao-existe") ==
+                    PORTMASTER_ERR_OPEN,
+                    "portmaster: rejeita tamanho/hash errados e arquivo ausente");
+
+        const char *sound_path = NULL, *music_path = NULL;
+        if (access("extracted/BBBSOUND.DAT", R_OK) == 0) sound_path = "extracted/BBBSOUND.DAT";
+        else if (access("../extracted/BBBSOUND.DAT", R_OK) == 0) sound_path = "../extracted/BBBSOUND.DAT";
+        if (access("extracted/BBBMUSIC.DAT", R_OK) == 0) music_path = "extracted/BBBMUSIC.DAT";
+        else if (access("../extracted/BBBMUSIC.DAT", R_OK) == 0) music_path = "../extracted/BBBMUSIC.DAT";
+        test_assert((!sound_path || portmaster_verify_sound(sound_path) == PORTMASTER_OK) &&
+                    (!music_path || portmaster_verify_music(music_path) == PORTMASTER_OK),
+                    "portmaster: BBBSOUND/BBBMUSIC originais conferem");
+
+        FILE *sh = fopen("bbb2002.sh", "r");
+        char script[8192] = {0};
+        size_t nread = sh ? fread(script, 1, sizeof(script) - 1, sh) : 0;
+        if (sh) fclose(sh);
+        (void)nread;
+        test_assert(access("bbb2002.sh", X_OK) == 0 &&
+                    access("bbb2002.gptk", R_OK) == 0 &&
+                    strstr(script, "SDL_VIDEODRIVER") &&
+                    strstr(script, "kmsdrm") &&
+                    strstr(script, "SDL_AUDIODRIVER") &&
+                    strstr(script, "--verify-dat") &&
+                    strstr(script, "--selftest") &&
+                    strstr(script, "gptokeyb"),
+                    "portmaster: launcher executavel valida DAT e suporta headless");
     }
 
     /* 18. Cleanup */

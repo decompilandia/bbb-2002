@@ -53,6 +53,7 @@
 #include "window.h"
 #include "artwork.h"
 #include "simulation.h"
+#include "portmaster.h"
 #include <stdarg.h>
 
 /* Global state equivalents from decomp */
@@ -120,6 +121,7 @@ static void print_usage(const char *prog)
     printf("  --screenshot [arquivo]  captura PPM da casa (headless)\n");
     printf("  --screenshot-menu [arquivo]  captura PPM do menu\n");
     printf("  --selftest      testes headless (rc0 se passar)\n");
+    printf("  --verify-dat [arquivo]  valida SHA-256/tamanho do DAT original\n");
     printf("  --ajuda         tela de ajuda\n");
     printf("  --creditos      tela de creditos\n");
     printf("Sem opcoes: janela SDL2 (runtime instalado ou make WINDOW=1).\n");
@@ -196,6 +198,17 @@ int main(int argc, char *argv[])
             return ok ? 0 : 1;
         } else if (!strcmp(argv[i], "--selftest")) {
             return selftest_run();
+        } else if (!strcmp(argv[i], "--verify-dat")) {
+            const char *check = (i + 1 < argc && argv[i+1][0] != '-')
+                              ? argv[++i] : dat_path;
+            int status = portmaster_verify_dat(check);
+            if (status == PORTMASTER_OK)
+                printf("[BBB] DAT original: %s (SHA-256 %s)\n", check,
+                       PORTMASTER_BBB_DAT_SHA256);
+            else
+                fprintf(stderr, "[BBB] DAT invalido: %s (%s)\n", check,
+                        portmaster_verify_strerror(status));
+            return status == PORTMASTER_OK ? 0 : 1;
         } else if (!strcmp(argv[i], "--season")) {
             unsigned seed = (i + 1 < argc && argv[i+1][0] != '-')
                             ? (unsigned)atoi(argv[++i]) : 2002u;

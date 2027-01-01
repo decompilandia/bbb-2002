@@ -36,3 +36,4 @@ Divergência vira item de correção, não opinião.
   13..16 e blob `simulation_save` anexado ao final (original tem 12 slots e não
   tem esses dados).
 
+- Frente 12 (PortMaster): estrutura de pacote (`BBB 2002.sh` + pasta `bbb2002/`) segue layout de launcher PortMaster, não o executável original (Windows, EXE único); os SHA-256 dos três DATs são identidade dos arquivos extraídos, não constantes do decomp.

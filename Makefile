@@ -30,6 +30,12 @@ season: $(TARGET)
 	./$(TARGET) --season 2002
 test: $(TARGET)
 	./$(TARGET) --selftest
+	./$(TARGET) --play 100
+	./$(TARGET) --season 2002
+portmaster-package: $(TARGET)
+	sh tools/package-portmaster.sh
+portmaster-test: $(TARGET)
+	sh tools/test-portmaster.sh
 visual-test:
 	$(CC) $(CFLAGS) $(filter-out src/main.c,$(SOURCES)) tools/visual_check.c -o /tmp/bbb-visual-check $(LDFLAGS)
 	/tmp/bbb-visual-check
@@ -39,4 +45,4 @@ window-test:
 clean:
 	rm -f $(TARGET)
 FORCE:
-.PHONY: all play season test visual-test window-test clean FORCE
+.PHONY: all play season test portmaster-package portmaster-test visual-test window-test clean FORCE
