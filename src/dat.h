@@ -73,6 +73,10 @@ bool dat_graph_load_headers(GraphEntry **entries, int *count);
 /* Load raw image data in RGB565 format (caller must free) */
 void *dat_graph_load_image(int image_id, uint16_t *width, uint16_t *height, uint32_t *size);
 
+/* Indexed RLE sprites after the raw images. Transparent pixels = RGB565 magenta.
+ * Caller owns the returned RGB565 buffer. */
+uint16_t *dat_graph_load_packed(int sprite_id, uint16_t *width, uint16_t *height);
+
 /* Convert RGB565 to RGBA8888 (caller must free) */
 void *dat_graph_rgb565_to_rgba(void *rgb565_data, int width, int height);
 

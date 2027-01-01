@@ -1,176 +1,129 @@
-/*
- * BBB 2002 Font Rendering Implementation
- * 1bpp 9x11 glyph rendering from FONT section
- */
-
+/* Original FONT metrics and GRAPH RLE glyphs (font2dhi.cpp / 0042b730).
+ * FONT contains a count and 280-byte font records, not embedded bitmaps. */
 #include "font.h"
 #include "dat.h"
+#include "window.h"
 #include <stdlib.h>
 #include <string.h>
 
-/* Font section header structure */
-typedef struct {
-    uint32_t unknown_count;
-    uint32_t unknown1;
-    uint32_t glyph_width;
-    uint32_t glyph_height;
-    uint32_t bpp;
-    uint32_t unknown2;
-} FontHeader;
+static FontContext g_font;
 
-/* Global font context */
-static FontContext g_font = {0};
-
-/* Font header size */
-#define FONT_HEADER_SIZE 32
-
-bool font_init(void) {
-    g_font.data = NULL;
-    g_font.size = 0;
-    g_font.width_table = NULL;
-    g_font.glyph_data = NULL;
-    g_font.loaded = false;
-    return true;
-}
-
+bool font_init(void) { return true; }
 void font_shutdown(void) {
-    if (g_font.data) {
-        free((void*)g_font.data);
-    }
-    g_font.data = NULL;
-    g_font.width_table = NULL;
-    g_font.glyph_data = NULL;
-    g_font.loaded = false;
+    free((void *)g_font.glyph_data);
+    free((void *)g_font.data);
+    memset(&g_font, 0, sizeof g_font);
 }
 
 bool font_load(void) {
-    uint32_t offset, size;
-    
-    /* Find FONT section */
-    if (!dat_find_section(DAT_TYPE_PRIMARY, "FONT", &offset, &size)) {
+    uint32_t off, size, record[5];
+    if (g_font.loaded) return true;
+    if (!dat_find_section(DAT_TYPE_PRIMARY, "[FONT]", &off, &size) || size < 284)
         return false;
+    uint8_t *data = malloc(size);
+    uint8_t *glyphs = calloc(FONT_GLYPH_COUNT, FONT_GLYPH_WIDTH*FONT_GLYPH_HEIGHT);
+    if (!data || !glyphs || dat_read(DAT_TYPE_PRIMARY, off, data, size) != size) {
+        free(data); free(glyphs); return false;
     }
-    
-    /* Allocate and load font data */
-    g_font.data = malloc(size);
-    if (!g_font.data) {
-        return false;
+    memcpy(record, data+4, sizeof record);
+    if (record[1] != FONT_GLYPH_WIDTH || record[2] != FONT_GLYPH_HEIGHT) {
+        free(data); free(glyphs); return false;
     }
-    
-    g_font.size = size;
-    if (dat_read(DAT_TYPE_PRIMARY, offset, (void*)g_font.data, size) != size) {
-        free((void*)g_font.data);
-        g_font.data = NULL;
-        return false;
+    for (int i = 0; i < FONT_GLYPH_COUNT; i++) {
+        uint16_t w, h;
+        uint16_t *pixels = dat_graph_load_packed(record[0]+i, &w, &h);
+        if (!pixels || w != FONT_GLYPH_WIDTH || h != FONT_GLYPH_HEIGHT) {
+            free(pixels); free(data); free(glyphs); return false;
+        }
+        for (int k = 0; k < w*h; k++)
+            glyphs[i*w*h+k] = pixels[k] == 0xf81f ? 0 :
+                (uint8_t)(((pixels[k] >> 11) & 31)*255/31);
+        free(pixels);
     }
-    
-    /* Parse header */
-    const FontHeader *header = (const FontHeader*)g_font.data;
-    
-    /* Validate metrics */
-    if (header->glyph_width != FONT_GLYPH_WIDTH ||
-        header->glyph_height != FONT_GLYPH_HEIGHT ||
-        header->bpp != FONT_BPP) {
-        free((void*)g_font.data);
-        g_font.data = NULL;
-        return false;
-    }
-    
-    /* Set width table and glyph data pointers */
-    g_font.width_table = g_font.data + FONT_HEADER_SIZE;
-    g_font.glyph_data = g_font.width_table + FONT_GLYPH_COUNT;
-    
-    g_font.loaded = true;
+    g_font.data = data; g_font.size = size;
+    g_font.width_table = data+24; /* 256 advances indexed by character code */
+    g_font.glyph_data = glyphs; g_font.loaded = true;
     return true;
 }
 
-uint8_t font_get_glyph_width(int glyph_index) {
-    if (!g_font.loaded || glyph_index < 0 || glyph_index >= FONT_GLYPH_COUNT) {
-        return 0;
-    }
-    return g_font.width_table[glyph_index];
+uint8_t font_get_glyph_width(int gi) {
+    return font_is_valid_glyph(gi) && g_font.loaded ? g_font.width_table[gi+32]+1 : 0;
 }
 
-int font_render_glyph(int glyph_index, uint8_t *buffer, int buf_width, int buf_height,
+int font_render_glyph(int gi, uint8_t *buffer, int bw, int bh,
                       int x, int y, uint8_t color) {
-    if (!g_font.loaded || !buffer) {
-        return -1;
-    }
-    
-    if (glyph_index < 0 || glyph_index >= FONT_GLYPH_COUNT) {
-        return -1;
-    }
-    
-    /* Get glyph data pointer */
-    const uint8_t *glyph = g_font.glyph_data + glyph_index * FONT_BYTES_PER_GLYPH;
-    
-    /* Render glyph - 1bpp packed MSB first */
+    if (!g_font.loaded || !buffer || !font_is_valid_glyph(gi)) return -1;
+    /* Space has a diagnostic sprite in GRAPH; the original blitter skips it. */
+    if (gi == 0) return font_get_glyph_width(gi);
+    const uint8_t *glyph = g_font.glyph_data + gi*FONT_GLYPH_WIDTH*FONT_GLYPH_HEIGHT;
     for (int gy = 0; gy < FONT_GLYPH_HEIGHT; gy++) {
-        int py = y + gy;
-        if (py < 0 || py >= buf_height) {
-            continue;
-        }
-        
+        if (y+gy < 0 || y+gy >= bh) continue;
         for (int gx = 0; gx < FONT_GLYPH_WIDTH; gx++) {
-            int px = x + gx;
-            if (px < 0 || px >= buf_width) {
-                continue;
-            }
-            
-            /* Calculate bit index - scanline major order */
-            int bit_index = gy * FONT_GLYPH_WIDTH + gx;
-            int byte_index = bit_index / 8;
-            int bit_offset = 7 - (bit_index % 8);
-            
-            /* Extract bit */
-            uint8_t bit = (glyph[byte_index] >> bit_offset) & 1;
-            
-            /* Write to buffer if pixel is set */
-            if (bit) {
-                buffer[py * buf_width + px] = color;
-            }
+            if (x+gx < 0 || x+gx >= bw) continue;
+            uint8_t a = glyph[gy*FONT_GLYPH_WIDTH+gx];
+            if (a) buffer[(y+gy)*bw+x+gx] = a*color/255;
         }
     }
-    
-    return g_font.width_table[glyph_index];
+    return font_get_glyph_width(gi);
 }
 
-int font_render_text(const char *text, uint8_t *buffer, int buf_width, int buf_height,
+/* The game uses Latin-1 character codes; accept UTF-8 UI strings too. */
+static int next_char(const unsigned char **p) {
+    int ch = *(*p)++;
+    if ((ch == 0xc2 || ch == 0xc3) && (**p & 0xc0) == 0x80) {
+        ch = ((ch & 31) << 6) | (*(*p)++ & 63);
+    }
+    return ch;
+}
+
+int font_measure_text(const char *text) {
+    if (!text || (!g_font.loaded && !font_load())) return 0;
+    int width = 0;
+    const unsigned char *p = (const unsigned char *)text;
+    while (*p) {
+        int gi = next_char(&p)-32;
+        width += font_is_valid_glyph(gi) ? font_get_glyph_width(gi) : 5;
+    }
+    return width;
+}
+
+int font_render_text(const char *text, uint8_t *buffer, int bw, int bh,
                      int x, int y, uint8_t color) {
-    if (!g_font.loaded || !text || !buffer) {
-        return -1;
+    if (!text || !buffer || (!g_font.loaded && !font_load())) return -1;
+    int cx = x;
+    const unsigned char *p = (const unsigned char *)text;
+    while (*p) {
+        int gi = next_char(&p)-32;
+        cx += font_is_valid_glyph(gi) ?
+            font_render_glyph(gi, buffer, bw, bh, cx, y, color) : 5;
     }
-    
-    int cur_x = x;
-    
-    for (const char *p = text; *p; p++) {
-        /* Map ASCII to glyph index (assumes ASCII offset mapping) */
-        int glyph_index = (unsigned char)*p - 32;  /* Space = glyph 0 */
-        
-        if (glyph_index >= 0 && glyph_index < FONT_GLYPH_COUNT) {
-            int advance = font_render_glyph(glyph_index, buffer, buf_width, buf_height,
-                                            cur_x, y, color);
-            if (advance < 0) {
-                return -1;
-            }
-            cur_x += advance;
-        } else {
-            /* Skip unknown characters, advance by default width */
-            cur_x += FONT_GLYPH_WIDTH;
+    return cx-x;
+}
+
+void font_draw_text(const char *text, int x, int y, uint16_t color, int scale) {
+    uint8_t buf[WINDOW_WIDTH*FONT_GLYPH_HEIGHT] = {0};
+    uint16_t *fb = window_get_framebuffer();
+    if (!fb || scale < 1 || scale > 4) return;
+    font_render_text(text, buf, WINDOW_WIDTH, FONT_GLYPH_HEIGHT, 0, 0, 255);
+    int len = font_measure_text(text);
+    if (len > WINDOW_WIDTH) len = WINDOW_WIDTH;
+    for (int gy = 0; gy < FONT_GLYPH_HEIGHT; gy++)
+        for (int gx = 0; gx < len; gx++) {
+            int a = buf[gy*WINDOW_WIDTH+gx];
+            if (!a) continue;
+            for (int sy = 0; sy < scale; sy++)
+                for (int sx = 0; sx < scale; sx++) {
+                    int px = x+gx*scale+sx, py = y+gy*scale+sy;
+                    if (px < 0 || px >= WINDOW_WIDTH || py < 0 || py >= WINDOW_HEIGHT) continue;
+                    uint16_t bg = fb[py*WINDOW_WIDTH+px];
+                    int r = (((color>>11)&31)*a+((bg>>11)&31)*(255-a))/255;
+                    int g = (((color>>5)&63)*a+((bg>>5)&63)*(255-a))/255;
+                    int b = ((color&31)*a+(bg&31)*(255-a))/255;
+                    fb[py*WINDOW_WIDTH+px] = (r<<11)|(g<<5)|b;
+                }
         }
-    }
-    
-    return cur_x - x;
 }
 
-FontContext *font_get_context(void) {
-    return &g_font;
-}
-
-bool font_is_valid_glyph(int glyph_index) {
-    return glyph_index >= 0 && glyph_index < FONT_GLYPH_COUNT;
-}
-
-int font_get_glyph_count(void) {
-    return FONT_GLYPH_COUNT;
-}
+FontContext *font_get_context(void) { return &g_font; }
+bool font_is_valid_glyph(int gi) { return gi >= 0 && gi < FONT_GLYPH_COUNT; }
+int font_get_glyph_count(void) { return FONT_GLYPH_COUNT; }

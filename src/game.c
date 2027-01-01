@@ -69,7 +69,19 @@ void game_start_new(void)
 {
     static const char *names[12] = {"Adriano","Alessandra","Andre","Bruno","Caetano","Cristina","Estela","Helena","Kleber Bambam","Serginho","Vanessa","Xaiane"};
     game_init();
-    for (int i=0;i<12;i++) game_add_participant(names[i]);
+    g_game.active_participant_id = 0;
+    static const int spawn[12][2] = {
+        {130,205},{225,165},{460,190},{570,225},
+        {80,300},{200,280},{320,245},{440,275},
+        {555,330},{230,350},{365,350},{470,350}
+    };
+    for (int i = 0; i < 12; i++) {
+        int id = game_add_participant(names[i]);
+        if (id >= 0) {
+            g_game.participants[id].x = spawn[i][0];
+            g_game.participants[id].y = spawn[i][1];
+        }
+    }
 }
 
 /*

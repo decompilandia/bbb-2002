@@ -1,152 +1,99 @@
-#include <stdlib.h>
-/* ===== src/hud.c ===== */
 #include "hud.h"
 #include "game.h"
 #include "needs.h"
 #include "window.h"
 #include "font.h"
+#include "artwork.h"
+#include "daycycle.h"
+#include "eventlog.h"
 #include <stdio.h>
 #include <string.h>
 
-static bool s_hud_initialized = false;
+static bool initialized;
+static const Needs *live_needs;
+static int leader = -1, speed = 1;
 
-bool hud_init(void)
-{
-    if (s_hud_initialized)
-        return true;
-    
-    if (!font_init() || !window_init())
-        return false;
-    
-    s_hud_initialized = true;
-    return true;
+bool hud_init(void) { initialized = window_init(); return initialized; }
+void hud_shutdown(void) { initialized = false; live_needs = NULL; }
+void hud_set_status(const Needs *needs, int leader_id, int game_speed) {
+    live_needs = needs; leader = leader_id; speed = game_speed;
 }
 
-void hud_shutdown(void)
-{
-    if (!s_hud_initialized)
-        return;
-    
-    font_shutdown();
-    window_shutdown();
-    s_hud_initialized = false;
+static void need_bar(const char *label, float value, int y) {
+    if (value < 0) value = 0;
+    if (value > 100) value = 100;
+    font_draw_text(label, 320, y, 0xffff, 1);
+    window_draw_rect(397, y, 162, 12, 0x8cdb);
+    window_draw_rect(398, y+1, 160, 10, 0x0845);
+    uint16_t color = value < 25 ? 0xfac8 : value < 50 ? 0xfe6a : 0x5e9a;
+    window_draw_rect(398, y+1, (int)(value*1.6f), 10, color);
+    char num[12]; snprintf(num, sizeof num, "%d%%", (int)value);
+    font_draw_text(num, 567, y+1, 0xffff, 1);
 }
 
-static void draw_text_shadowed(const char *text, int x, int y, uint16_t color)
-{
-    uint16_t *fb = window_get_framebuffer();
-    int w = window_get_width();
-    int h = window_get_height();
-    uint8_t *temp_buf = (uint8_t *)malloc(FONT_GLYPH_WIDTH * 128);
-    
-    if (!temp_buf)
-        return;
-    
-    memset(temp_buf, 0, FONT_GLYPH_WIDTH * 128);
-    font_render_text(text, temp_buf, FONT_GLYPH_WIDTH * 16, 128, 0, 0, 255);
-    
-    for (int gy = 0; gy < FONT_GLYPH_HEIGHT; gy++) {
-        for (int gx = 0; gx < (int)strlen(text) * FONT_GLYPH_WIDTH; gx++) {
-            uint8_t alpha = temp_buf[gy * FONT_GLYPH_WIDTH * 16 + gx];
-            if (alpha > 128) {
-                int px = x + gx;
-                int py = y + gy;
-                if (px >= 0 && px < w && py >= 0 && py < h) {
-                    fb[py * w + px] = color;
-                }
-                if (px + 1 < w && py < h) {
-                    fb[py * w + px + 1] = HUD_BG_COLOR;
-                }
-            }
-        }
-    }
-    free(temp_buf);
-}
-
-static void draw_filled_rect(int x, int y, int w, int h, uint16_t color)
-{
-    uint16_t *fb = window_get_framebuffer();
-    int fw = window_get_width();
-    int fh = window_get_height();
-    
-    if (x < 0) { w += x; x = 0; }
-    if (y < 0) { h += y; y = 0; }
-    if (x + w > fw) w = fw - x;
-    if (y + h > fh) h = fh - y;
-    if (w <= 0 || h <= 0) return;
-    
-    for (int row = 0; row < h; row++) {
-        uint16_t *dst = &fb[(y + row) * fw + x];
-        for (int col = 0; col < w; col++)
-            dst[col] = color;
-    }
-}
-
-static void draw_rect_border(int x, int y, int w, int h, uint16_t color)
-{
-    draw_filled_rect(x, y, w, 1, color);
-    draw_filled_rect(x, y + h - 1, w, 1, color);
-    draw_filled_rect(x, y, 1, h, color);
-    draw_filled_rect(x + w - 1, y, 1, h, color);
-}
-
-static void draw_need_bar(const char *label, float value, uint16_t bar_color, int bar_index)
-{
-    int bar_y = HUD_BAR_Y_START + bar_index * (HUD_BAR_HEIGHT + HUD_BAR_SPACING);
-    int label_x = HUD_BAR_X;
-    int bar_x = HUD_BAR_X + HUD_LABEL_WIDTH + 4;
-    int bar_w = HUD_BAR_WIDTH;
-    
-    char label_buf[16];
-    snprintf(label_buf, sizeof(label_buf), "%s:", label);
-    draw_text_shadowed(label_buf, label_x, bar_y + 1, HUD_TEXT_COLOR);
-    
-    draw_filled_rect(bar_x, bar_y, bar_w, HUD_BAR_HEIGHT, HUD_BAR_BG_COLOR);
-    draw_rect_border(bar_x, bar_y, bar_w, HUD_BAR_HEIGHT, HUD_BAR_BORDER);
-    
-    int fill_w = (int)((value / 100.0f) * (bar_w - 2));
-    if (fill_w > 0)
-        draw_filled_rect(bar_x + 1, bar_y + 1, fill_w, HUD_BAR_HEIGHT - 2, bar_color);
-    
-    char val_buf[8];
-    snprintf(val_buf, sizeof(val_buf), "%d%%", (int)value);
-    draw_text_shadowed(val_buf, bar_x + bar_w + 6, bar_y + 1, HUD_TEXT_COLOR);
-}
-
-void hud_render(int selected)
-{
-    if (!s_hud_initialized)
-        return;
-    
+void hud_render(int selected) {
     GameState *gs = game_get_state();
-    if (!gs)
-        return;
-    
-    int fw = window_get_width();
+    if (!initialized || !gs) return;
+    if (selected < 0 || selected >= gs->participant_count ||
+        !game_is_participant_active(selected)) selected = gs->active_participant_id;
+    if (selected < 0 || selected >= gs->participant_count ||
+        !game_is_participant_active(selected)) {
+        selected = -1;
+        for (int i = 0; i < gs->participant_count; i++)
+            if (game_is_participant_active(i)) { selected = i; break; }
+    }
+    window_draw_rect(0, 0, 640, 37, 0x0846);
+    window_draw_rect(0, 36, 640, 2, 0x6c9b);
+    char text[EVENTLOG_TEXT_MAX + 4];
+    static const char *days[] = {"Domingo", "Segunda", "Terca", "Quarta", "Quinta", "Sexta", "Sabado"};
+    static const char *phases[] = {"Manha", "Tarde", "Entardecer", "Noite", "Eliminacao"};
+    snprintf(text, sizeof text, "DIA %02d", gs->current_day);
+    font_draw_text(text, 12, 8, 0xff6a, 2);
+    snprintf(text, sizeof text, "%s  %02d:%02d", days[game_get_day_of_week()],
+             (int)(daycycle_get_time()*24)%24, (int)(daycycle_get_time()*1440)%60);
+    font_draw_text(text, 112, 8, 0xffff, 1);
+    snprintf(text, sizeof text, "%s  |  %d na casa", phases[gs->current_phase < DAY_PHASE_COUNT ? gs->current_phase : 0], game_get_alive_count());
+    font_draw_text(text, 112, 23, 0xbdf7, 1);
+    font_draw_text("LIDER DA SEMANA", 441, 5, 0xbdf7, 1);
+    const char *name = leader >= 0 && leader < gs->participant_count &&
+                       game_is_participant_active(leader) ? gs->participants[leader].name : "A definir";
+    font_draw_text(name, 441, 20, 0xff6a, 1);
+    if (gs->paused) font_draw_text("PAUSADO", 296, 12, 0xff6a, 2);
 
-    draw_filled_rect(0, 0, fw, HUD_TOP_HEIGHT, HUD_BG_COLOR);
-    draw_filled_rect(0, HUD_TOP_HEIGHT, fw, 1, HUD_BAR_BORDER);
-    
-    char top_text[128];
-    const char *day_name = game_get_day_name();
-    const char *phase_name = game_get_phase_name(gs->current_phase);
-    snprintf(top_text, sizeof(top_text), "Dia %d - %s - %s", gs->current_day, day_name, phase_name);
-    draw_text_shadowed(top_text, 10, 8, HUD_TEXT_COLOR);
-    
-    if (selected >= 0 && selected < GAME_MAX_PARTICIPANTS) {
-        Participant *p = game_get_participant(selected);
-        if (p && p->state == PARTICIPANT_STATE_ALIVE) {
-            Needs needs;
-            needs_init(&needs);
-            
-            char part_text[64];
-            snprintf(part_text, sizeof(part_text), "Participante: %s", p->name);
-            draw_text_shadowed(part_text, fw - 200, 8, HUD_TEXT_COLOR);
-            
-            draw_need_bar("Fome", 100.0f - needs.hunger, HUD_HUNGER_COLOR, 0);
-            draw_need_bar("Sono", 100.0f - needs.sleep, HUD_SLEEP_COLOR, 1);
-            draw_need_bar("Higiene", 100.0f - needs.hygiene, HUD_HYGIENE_COLOR, 2);
-            draw_need_bar("Social", 100.0f - needs.fun, HUD_SOCIAL_COLOR, 3);
+    artwork_region(27, 0, 0, 640, 128, 0, 368, 640, 112);
+    window_draw_rect(115, 375, 196, 100, 0x0868);
+    window_draw_rect(315, 375, 317, 100, 0x0868);
+    font_draw_text("AO VIVO", 33, 451, 0xff6a, 1);
+    if (selected >= 0) {
+        Participant *p = &gs->participants[selected];
+        window_draw_rect(120, 380, 58, 58, 0xff6a);
+        artwork_portrait(selected%12, 121, 381, 56, 56);
+        font_draw_text(p->name, 186, 381, 0xff6a, 1);
+        font_draw_text(p->state == PARTICIPANT_STATE_WALKING ? "Caminhando" :
+                       p->state == PARTICIPANT_STATE_TALKING ? "Conversando" : "Na casa",
+                       186, 401, 0xffff, 1);
+        snprintf(text, sizeof text, "Velocidade %dx", speed);
+        font_draw_text(text, 186, 421, 0xbdf7, 1);
+        if (live_needs) {
+            need_bar("Alimentacao", live_needs[selected].hunger, 379);
+            need_bar("Descanso", live_needs[selected].sleep, 397);
+            need_bar("Higiene", live_needs[selected].hygiene, 415);
+            need_bar("Diversao", live_needs[selected].fun, 433);
         }
     }
+    /* Latest event stays inside its own line, away from the need bars. */
+    window_draw_rect(115, 449, 517, 29, 0x0868);
+    const char *event = eventlog_get_text(eventlog_count()-1);
+    snprintf(text, sizeof text, "%s", event ? event : "Selecione e clique para caminhar");
+    if (font_measure_text(text) > 502) {
+        size_t len = strlen(text);
+        do {
+            do { len--; } while (len && ((unsigned char)text[len] & 0xc0) == 0x80);
+            text[len] = '\0';
+        } while (len && font_measure_text(text) + font_measure_text("...") > 502);
+        strcat(text, "...");
+    }
+    font_draw_text(text, 120, 450, 0xbdf7, 1);
+    font_draw_text("ESPACO: pausa   F5/F9: salvar/carregar   P: foto", 120, 465, 0xffff, 1);
+    font_draw_text("100% = bem", 562, 465, 0xbdf7, 1);
 }

@@ -1,182 +1,96 @@
-/* ===== src/house_render.c ===== */
+/* Original GRAPH garden and indexed participant animation frames. */
 #include "house_render.h"
+#include "artwork.h"
 #include "game.h"
 #include "window.h"
 #include "font.h"
+#include "house_input.h"
+#include <math.h>
 #include <string.h>
 
-/* House layout constants (640x480 screen) */
-#define HOUSE_MARGIN 40
-#define ROOM_WALL_THICK 4
+static bool initialized;
+static float animation_time;
+static int previous_x[GAME_MAX_PARTICIPANTS], previous_y[GAME_MAX_PARTICIPANTS];
+static int facing[GAME_MAX_PARTICIPANTS];
+static bool flipped[GAME_MAX_PARTICIPANTS];
 
-/* Room rectangles: x, y, w, h (relative to house area) */
-typedef struct { int x, y, w, h; uint16_t color; } RoomRect;
-
-static const RoomRect g_rooms[] = {
-    {  0,   0, 200, 160, 0x7BEF }, /* Sala estar */
-    { 200,   0, 180, 160, 0x6B6D }, /* Cozinha */
-    { 380,   0, 180, 160, 0x5AEB }, /* Quarto 1 */
-    {  0, 160, 180, 160, 0x5AEB }, /* Quarto 2 */
-    { 180, 160, 180, 160, 0x2945 }, /* Banheiro */
-    { 360, 160, 200, 160, 0x03EF }, /* Area externa/piscina */
-    {  0,   0,   0,   0, 0 }        /* sentinel */
-};
-
-/* Participant color palette (RGB565) - 16 distinct colors */
-static const uint16_t g_participant_colors[16] = {
-    0xF800, 0x07E0, 0x001F, 0xFFE0, 0xF81F, 0x07FF, 0xFFFF, 0x8410,
-    0xFC00, 0x03E0, 0x000F, 0xFFE0, 0xF80F, 0x03FF, 0xF810, 0x8400
-};
-
-static bool s_initialized = false;
-
-/* Draw a filled rectangle on window framebuffer */
-static void draw_rect_filled(int x, int y, int w, int h, uint16_t color)
-{
-    if (w <= 0 || h <= 0) return;
-    uint16_t *fb = window_get_framebuffer();
-    int stride = window_get_width();
-    for (int row = y; row < y + h; ++row) {
-        if (row < 0 || row >= window_get_height()) continue;
-        uint16_t *line = fb + row * stride + x;
-        int draw_w = w;
-        if (x + draw_w > stride) draw_w = stride - x;
-        if (draw_w > 0) memset(line, color & 0xFF, draw_w * 2); /* memset works for 16-bit pattern? No. */
-        /* Correct fill: */
-        for (int i = 0; i < draw_w; ++i) line[i] = color;
+bool house_render_init(void) {
+    if (initialized) return true;
+    initialized = font_load();
+    GameState *gs = game_get_state();
+    if (gs) for (int i = 0; i < gs->participant_count; i++) {
+        previous_x[i] = gs->participants[i].x;
+        previous_y[i] = gs->participants[i].y;
+        facing[i] = 6;
+        flipped[i] = false;
     }
+    return initialized;
 }
+void house_render_shutdown(void) { initialized = false; animation_time = 0; }
+void house_render_update(float dt) { animation_time += dt; }
 
-/* Draw rectangle outline */
-static void draw_rect_outline(int x, int y, int w, int h, uint16_t color)
-{
-    window_draw_rect(x, y, w, 2, color);
-    window_draw_rect(x, y+h-2, w, 2, color);
-    window_draw_rect(x, y, 2, h, color);
-    window_draw_rect(x+w-2, y, 2, h, color);
-}
-
-/* Render participant name above sprite using font */
-static void draw_participant_name(int px, int py, const char *name, uint16_t color)
-{
-    FontContext *fc = font_get_context();
-    if (!fc || !fc->loaded) return;
-
-    int text_w = 0;
-    for (const char *c = name; *c; ++c) {
-        int gi = (unsigned char)*c;
-        if (gi >= FONT_GLYPH_COUNT) gi = 0;
-        text_w += font_get_glyph_width(gi) + 1;
-    }
-    text_w = (text_w > 0) ? text_w - 1 : 0;
-
-    int start_x = px - text_w / 2;
-    int start_y = py - FONT_GLYPH_HEIGHT - 4;
-    if (start_x < 0) start_x = 0;
-    if (start_y < 0) start_y = 0;
-
-    /* Temporary 8bpp buffer for glyph rendering */
-    uint8_t temp_buf[128 * FONT_GLYPH_HEIGHT]; /* max ~14 chars * 9px */
-    memset(temp_buf, 0, sizeof(temp_buf));
-
-    font_render_text(name, temp_buf, text_w, FONT_GLYPH_HEIGHT, 0, 0, 0xFF);
-
-    /* Blit temp_buf (8bpp) to window (RGB565) */
-    uint16_t *fb = window_get_framebuffer();
-    int fb_w = window_get_width();
-    int fb_h = window_get_height();
-    uint8_t r, g, b;
-    window_rgb565_to_rgb(color, &r, &g, &b);
-    uint16_t fg = window_rgb_to_rgb565(r, g, b);
-
-    for (int gy = 0; gy < FONT_GLYPH_HEIGHT; ++gy) {
-        int dy = start_y + gy;
-        if (dy < 0 || dy >= fb_h) continue;
-        for (int gx = 0; gx < text_w; ++gx) {
-            int dx = start_x + gx;
-            if (dx < 0 || dx >= fb_w) continue;
-            uint8_t alpha = temp_buf[gy * text_w + gx];
-            if (alpha > 128) {
-                fb[dy * fb_w + dx] = fg;
+static void shadow(int x, int y, bool selected) {
+    for (int yy = -5; yy <= 5; yy++)
+        for (int xx = -17; xx <= 17; xx++) {
+            int e = xx*xx*25+yy*yy*289;
+            if (e > 7225) continue;
+            int px = x+xx, py = y+yy;
+            if (selected && e > 4000) window_set_pixel(px, py, 0xff6a);
+            else {
+                uint16_t c = window_get_pixel(px, py);
+                window_set_pixel(px, py, (c>>1)&0x7bef);
             }
         }
-    }
 }
 
-bool house_render_init(void)
-{
-    if (s_initialized) return true;
-    font_init(); font_load(); /* fonte opcional: casa desenha sem ela */
-    s_initialized = true;
-    return true;
-}
-
-void house_render_shutdown(void)
-{
-    if (!s_initialized) return;
-    font_shutdown();
-    s_initialized = false;
-}
-
-void house_render_frame(void)
-{
-    if (!s_initialized) return;
-
+void house_render_frame(void) {
+    if (!initialized) return;
     GameState *gs = game_get_state();
     if (!gs) return;
-
-    /* Clear house area with floor color */
-    window_clear(window_rgb_to_rgb565(0xC0, 0xC0, 0xA0)); /* light beige floor */
-
-    /* Draw rooms (floors) */
-    int hx = HOUSE_MARGIN;
-    int hy = HOUSE_MARGIN;
-    int hw = window_get_width() - 2 * HOUSE_MARGIN;
-    int hh = window_get_height() - 2 * HOUSE_MARGIN;
-
-    for (int i = 0; g_rooms[i].w || g_rooms[i].h; ++i) {
-        const RoomRect *r = &g_rooms[i];
-        int rx = hx + r->x * hw / 560;
-        int ry = hy + r->y * hh / 320;
-        int rw = r->w * hw / 560;
-        int rh = r->h * hh / 320;
-        draw_rect_filled(rx, ry, rw, rh, r->color);
+    window_clear(0x18c5);
+    artwork_image(4, 0, 0);
+    /* Back-to-front painter's order; participant coordinates are screen pixels. */
+    int order[GAME_MAX_PARTICIPANTS], n = 0;
+    for (int i = 0; i < gs->participant_count; i++) {
+        if (!game_is_participant_active(i)) continue;
+        int k = n++;
+        while (k > 0 && gs->participants[order[k-1]].y > gs->participants[i].y) {
+            order[k] = order[k-1]; k--;
+        }
+        order[k] = i;
     }
-
-    /* Draw walls (grid lines) */
-    uint16_t wall_col = window_rgb_to_rgb565(0x60, 0x50, 0x40);
-    for (int i = 0; g_rooms[i].w || g_rooms[i].h; ++i) {
-        const RoomRect *r = &g_rooms[i];
-        int rx = hx + r->x * hw / 560;
-        int ry = hy + r->y * hh / 320;
-        int rw = r->w * hw / 560;
-        int rh = r->h * hh / 320;
-        draw_rect_outline(rx, ry, rw, rh, wall_col);
-    }
-
-    /* Draw alive participants */
-    for (int i = 0; i < gs->participant_count; ++i) {
+    Participant *picked = house_input_selected();
+    for (int j = 0; j < n; j++) {
+        int i = order[j];
         Participant *p = &gs->participants[i];
-        if (p->state == PARTICIPANT_STATE_ELIMINATED) continue;
-        if (!game_is_participant_active(p->id)) continue;
-
-        /* Map game coordinates (assume 0-1000) to house area */
-        int px = p->x;
-        int py = p->y;
-
-        /* Clamp to house bounds */
-        if (px < hx) px = hx;
-        if (px >= hx + hw) px = hx + hw - 1;
-        if (py < hy) py = hy;
-        if (py >= hy + hh) py = hy + hh - 1;
-
-        uint16_t pcol = g_participant_colors[p->id % 16];
-        int sprite_size = 10;
-        draw_rect_filled(px - sprite_size/2, py - sprite_size/2, sprite_size, sprite_size, pcol);
-        draw_rect_outline(px - sprite_size/2, py - sprite_size/2, sprite_size, sprite_size,
-                          window_rgb_to_rgb565(0x00, 0x00, 0x00));
-
-        /* Draw name */
-        draw_participant_name(px, py - sprite_size/2, p->name, pcol);
+        bool selected = picked ? picked == p : i == gs->active_participant_id;
+        shadow(p->x, p->y, selected);
+        int dx = p->x-previous_x[i], dy = p->y-previous_y[i];
+        int frame = 6;
+        if (p->state == PARTICIPANT_STATE_WALKING) {
+            if (dx || dy) {
+                facing[i] = dy < 0 ? (dx ? 1 : 0) : dy > 0 ? (dx ? 5 : 6) : 3;
+                flipped[i] = dx < 0;
+            }
+            frame = 36+((int)(animation_time*8)%4)*9+facing[i];
+        }
+        artwork_actor(i%12, frame, p->x, p->y,
+                      p->state == PARTICIPANT_STATE_WALKING && flipped[i]);
+        previous_x[i] = p->x; previous_y[i] = p->y;
     }
+    /* Labels after sprites so every name remains readable. */
+    for (int j = 0; j < n; j++) {
+        int i = order[j];
+        Participant *p = &gs->participants[i];
+        bool selected = picked ? picked == p : i == gs->active_participant_id;
+        int w = font_measure_text(p->name)+8;
+        int x = p->x-w/2, y = p->y-83;
+        if (x < 2) x = 2;
+        if (x+w > 638) x = 638-w;
+        if (y < 42) y = 42;
+        window_draw_rect(x, y, w, 15, selected ? 0x6b2a : 0x10c7);
+        font_draw_text(p->name, x+4, y+2, selected ? 0xff6a : 0xffff, 1);
+    }
+    window_draw_rect(10, 341, 122, 20, 0x10c7);
+    font_draw_text("JARDIM / PISCINA", 19, 346, 0xffff, 1);
 }

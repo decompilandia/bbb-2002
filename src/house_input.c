@@ -17,20 +17,23 @@ static float dist2(int x1, int y1, int x2, int y2) {
     return dx*dx + dy*dy;
 }
 
-static Participant *find_participant_at(int x, int y) {
+Participant *house_input_at(int x, int y) {
     GameState *gs = game_get_state();
     if (!gs) return NULL;
+    Participant *front = NULL;
     float radius2 = (float)HOUSE_INPUT_SELECT_RADIUS * HOUSE_INPUT_SELECT_RADIUS;
     for (int i = 0; i < gs->participant_count; ++i) {
         Participant *p = &gs->participants[i];
         if (p->state == PARTICIPANT_STATE_ELIMINATED) continue;
-        if (dist2(p->x, p->y, x, y) <= radius2) return p;
+        if ((dist2(p->x, p->y, x, y) <= radius2 ||
+            (x >= p->x-20 && x <= p->x+20 && y >= p->y-72 && y <= p->y)) &&
+            (!front || p->y >= front->y)) front = p;
     }
-    return NULL;
+    return front;
 }
 
 static bool is_empty_point(int x, int y) {
-    return find_participant_at(x, y) == NULL;
+    return house_input_at(x, y) == NULL;
 }
 
 void house_input_init(void) {
@@ -48,11 +51,12 @@ void house_input_click(int x, int y) {
     GameState *gs = game_get_state();
     if (!gs) return;
 
-    Participant *clicked = find_participant_at(x, y);
+    Participant *clicked = house_input_at(x, y);
 
     if (!g_waiting_second_click) {
         if (clicked) {
             g_selected = clicked;
+            gs->active_participant_id = (int)(clicked-gs->participants);
             g_waiting_second_click = true;
         }
         return;

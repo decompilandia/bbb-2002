@@ -1,121 +1,59 @@
-# BBB 2002 - Big Brother Brasil (Decompilation Project)
+# BBB 2002 — port em C
 
-Reverse engineering of Big Brother Brasil 2002 game executable.
+Port e reconstrução de Big Brother Brasil 2002, com simulação de temporada,
+menu navegável, seleção e movimento pelo mouse, necessidades, paredão e save.
+O cenário atual é o jardim/piscina original; os cômodos interiores ainda não
+foram reconstruídos. A simulação e o áudio continuam sendo implementações
+parciais do jogo original.
 
-**Version**: rodada 40 (diario/comodos/festa/anjo/mercado/bigfone/ranking/voto publico implementados, selftest 41/41)
+O menu, o jardim, os personagens, os retratos e a fonte são carregados dos
+assets locais de `extracted/BBB.DAT`. Sombras, seleção e barras são desenhadas
+por código. Não há imagens geradas por IA.
 
-## Status
+![Casa com os sprites originais e HUD](docs/visual/casa.png)
 
-**Jogavel**: temporada completa headless (11 semanas, 12 participantes, vencedor),
-janela SDL com casa/mouse/ordens/HUD/paredao/audio/save, eliminacao real no loop
-(prova dia 2, indicacao dia 4, paredao dia 7, eliminacao noite dia 8).
-Selftest 41/41 (rodada 40; rodada 34: personality real no byte alto de flags, blocos de save com tamanho real sem stub 1024, zero warnings -Wall -Wextra, analises swarm em analysis/r34/). Build: `gcc -DBBB_SDL_STUB src/*.c -o /tmp/bbb -lm -ldl` (rc0,
-zero warnings -Wall -Wextra). Modos: `--play [ticks]`, `--season`, `--selftest`,
-`--ajuda`, `--creditos`. Teclas na janela: espaco pausa, +/- velocidade,
-F5/F9 save/load, P screenshot, ESC sai.
+## Compilar e executar
 
-### Module Status
-| Module | Lines | Status | Notes |
-|--------|-------|--------|-------|
-| main.c | 520 | ✅ Complete | Entry point, main loop |
-| dat.c | 300 | ✅ Complete | Data archive handling |
-| graph.c | 400 | ✅ Complete | Graphics rendering |
-| iso.c | 340 | ✅ Complete | Isometric renderer |
-| ppm_render.c | 80 | ✅ Complete | PPM image output |
-| scene.c | 380 | ✅ Complete | Scene composition |
-| window.c | 280 | ✅ Complete | Window management |
-| menu.c | 290 | 🔧 Partial | Menu system |
-| game.c | 490 | 🔧 Partial | Game logic |
-| fsm.c | 380 | 🔧 Partial | State machine |
-| sound.c | 220 | 🔧 Partial | Audio stub |
-| input.c | 330 | 🔧 Partial | Input handling |
-| interf.c | 330 | 🔧 Partial | UI stub |
-| object.c | 215 | 🔧 Partial | Object stub |
-| font.c | 160 | 🔧 Partial | Font stub |
-| save.c | 295 | 🔧 Partial | Save/load stub |
-| needs.c | 85 | 🔧 Partial | Needs system |
-| sdl_stub.c | 280 | ✅ Complete | SDL stub for headless |
+Na pasta do jogo, com compilador C e Make:
 
-**Total**: 5870 lines across 35 files (155 C files total in repo)
-
-### Known Issues
-- Game logic partially stubbed
-- Audio playback incomplete (SDL_mixer stub)
-- Full asset pipeline in progress
-
-## Build
-
-### Headless Mode (no SDL2 required)
-```bash
-gcc -DBBB_SDL_STUB src/*.c -o bbb2002 -lm
-```
-
-### Full Mode (requires SDL2 and SDL2_mixer)
-```bash
-gcc src/*.c -o bbb2002 -lm -lSDL2 -lSDL2_mixer
-```
-
-### CMake Build (Cross-Platform)
-```bash
-mkdir build && cd build
-cmake ..
+```sh
 make
+./bbb --selftest
+./bbb --play 700
+./bbb --season 2002
+./bbb --screenshot casa.ppm
+./bbb --screenshot-menu menu.ppm
+make visual-test
 ```
 
-### Android Build
-See `Android.mk` for NDK configuration. Requires SDL2 + SDL2_mixer sources.
+O build padrão funciona sem SDL2 e executa simulações e capturas headless.
+Para jogar em uma janela, instale `libsdl2-dev` e `pkg-config` e compile:
 
-```bash
-mkdir build-android && cd build-android
-cmake .. \
-  -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK/build/cmake/android.toolchain.cmake \
-  -DANDROID_ABI=armeabi-v7a \
-  -DANDROID_PLATFORM=android-21
-make
+```sh
+make WINDOW=1
+./bbb
 ```
 
-## Run
+Setas/Enter ou mouse controlam o menu. Na casa, clique em um participante e
+depois no chão para andar, ou em outro participante para conversar. Espaço
+pausa; +/- muda a velocidade; F5 salva; F9 carrega; P captura; ESC sai.
 
-### Headless Mode
-```bash
-./bbb2002
+Veja [COMO-JOGAR.md](COMO-JOGAR.md) para controles, validação, limitações e
+inventário das 48 imagens GRAPH. As [capturas verificadas](docs/visual/)
+são exportadas do mesmo framebuffer RGB565 640×480 apresentado pela janela.
+
+## Pacote com fontes e dados
+
+```sh
+sh tools/package-playable.sh
 ```
 
-Generates `scene.ppm` (640x480) in current directory. Expects `BBB.DAT` data file.
+Cria `bbb-2002-jogavel.tar.gz`, contendo `bbb-pacote/` com fontes, Makefile,
+testes visuais, documentação, capturas e os três DAT locais. Extraia o arquivo,
+entre em `bbb-pacote` e compile com os comandos acima. Não inclui saves nem
+configurações pessoais. Para escolher o destino, passe o caminho como argumento.
 
-### SDL2 Desktop
-```bash
-./bbb2002 path/to/BBB.DAT
-```
+## Créditos
 
-### Output Files
-- `scene.ppm` - Season sim composite (640x480)
-- `menu.ppm` - Menu screen (640x480)
-- `house.ppm` - Isometric house render (576x288)
-
-## Architecture
-
-- **Language**: C (decompiled from x86 PE executable)
-- **Original Platform**: Windows (DirectX)
-- **Target**: SDL2 cross-platform / headless PPM output
-- **Modules**: 18 source files (graph, sound, dat, iso, scene, etc.)
-
-## Verification
-
-rc0 verified (see MAX7_VERIFY.md):
-- ✅ Compiles with `-DBBB_SDL_STUB` (no SDL2 needed)
-- ✅ Syntax validation passes
-- ✅ PPM generation operational
-- ✅ Cross-platform build system (Make/CMake/Android)
-
-## Credits
-
-**Palhaco Cosquinha** - Reverse Engineering & Decompilation
-
-## Original Game
-
-Big Brother Brasil 2002 - Based on the reality TV show. Originally developed for Windows with DirectX.
-
-## License
-
-Educational/research project. Original game © respective owners.
+Port e engenharia reversa: **Palhaco Cosquinha**.
+Jogo e assets originais: direitos dos respectivos titulares.

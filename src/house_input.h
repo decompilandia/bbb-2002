@@ -17,6 +17,7 @@ typedef struct {
 
 void house_input_init(void);
 void house_input_shutdown(void);
+Participant *house_input_at(int x, int y);
 void house_input_click(int x, int y);
 void house_input_update(float dt);
 Participant *house_input_selected(void);

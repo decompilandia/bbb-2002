@@ -49,6 +49,7 @@
 #include "paredao_screen.h"
 #include "save.h"
 #include "window.h"
+#include "artwork.h"
 #include <stdarg.h>
 
 /* Global state equivalents from decomp */
@@ -199,6 +200,7 @@ static void print_usage(const char *prog)
     printf("                  necessidades e paredao a cada 7 dias\n");
     printf("  --season [seed] temporada completa ate o vencedor (seed padrao 2002)\n");
     printf("  --screenshot [arquivo]  captura PPM da casa (headless)\n");
+    printf("  --screenshot-menu [arquivo]  captura PPM do menu\n");
     printf("  --selftest      testes headless (rc0 se passar)\n");
     printf("  --ajuda         tela de ajuda\n");
     printf("  --creditos      tela de creditos\n");
@@ -372,20 +374,27 @@ int main(int argc, char *argv[])
         } else if (!strcmp(argv[i], "--play")) {
             int n = (i + 1 < argc && argv[i+1][0] != '-') ? atoi(argv[++i]) : 700;
             return run_play(n);
-        } else if (!strcmp(argv[i], "--screenshot")) {
+        } else if (!strcmp(argv[i], "--screenshot") || !strcmp(argv[i], "--screenshot-menu")) {
+            bool menu_photo = !strcmp(argv[i], "--screenshot-menu");
             const char *path = (i + 1 < argc && argv[i+1][0] != '-')
                              ? argv[++i] : "bbb-casa.ppm";
+            if (!dat_init(dat_path)) return 1;
             modules_init();
             game_start_new();
             seed_relations();
-            window_init(); house_render_init(); font_init(); font_load();
-            house_render_frame();
-            hud_render(-1);
-            eventlog_render_last(8, 400, 5, 0xFFFF);
+            window_init(); font_init();
+            if (!font_load() || !house_render_init()) {
+                fprintf(stderr, "Falha ao carregar fonte/cenario de %s\n", dat_path);
+                modules_shutdown(); dat_shutdown(); return 1;
+            }
+            hud_set_status(g_needs, g_leader, g_config.game_speed);
+            if (menu_photo) { menu_init(); menu_render(); }
+            else { house_render_frame(); hud_render(-1); }
             int ok = screenshot_capture_path(path);
             printf("[BBB] screenshot %s: %s\n", path, ok ? "ok" : "falhou");
-            window_shutdown();
-            modules_shutdown();
+            menu_shutdown(); house_render_shutdown();
+            modules_shutdown(); window_shutdown();
+            font_shutdown(); artwork_shutdown(); dat_shutdown();
             game_shutdown();
             return ok ? 0 : 1;
         } else if (!strcmp(argv[i], "--selftest")) {
@@ -540,7 +549,10 @@ static bool init_systems(const char *dat_path)
 static void shutdown_systems(void)
 {
     printf("[SHUTDOWN] Cleaning up systems\n");
+    house_render_shutdown();
     modules_shutdown();
+    window_shutdown();
+    font_shutdown(); artwork_shutdown();
     game_shutdown();
     menu_shutdown();
     fsm_shutdown();
@@ -585,9 +597,10 @@ static void main_loop(void)
 
         /* Render frame: casa/HUD desenham no framebuffer RGB565,
            apresenta via textura SDL */
+        if (gs && !gs->paused && !menu_is_active()) house_render_update(gdt);
         house_render_frame();
-        hud_render(house_input_selected() ? house_input_selected()->id : -1);
-        eventlog_render_last(8, 400, 5, 0xFFFF);
+        hud_set_status(g_needs, g_leader, g_config.game_speed);
+        hud_render(gs ? gs->active_participant_id : -1);
         menu_render();
         {
             static SDL_Texture *tex = NULL;
@@ -610,6 +623,19 @@ static void main_loop(void)
     }
 }
 
+static void dispatch_menu_action(void)
+{
+    if (menu_get_action() == MENU_ACTION_QUIT && !menu_is_active())
+        g_running = false;
+    if (menu_get_action() == MENU_ACTION_NEW_GAME) {
+        game_start_new(); seed_relations(); daycycle_reset();
+        g_leader = -1; g_leader_from_prova = false; g_week = 1;
+        house_input_init();
+        for (int i = 0; i < GAME_MAX_PARTICIPANTS; i++) needs_init(&g_needs[i]);
+    }
+    menu_clear_action();
+}
+
 static void handle_event(const SDL_Event *event)
 {
     /* Equivalent to WNDPROC at 0x40fe50 */
@@ -621,9 +647,7 @@ static void handle_event(const SDL_Event *event)
     case SDL_KEYDOWN:
         if (menu_is_active()) {
             menu_handle_key(event->key.keysym.sym);
-            if (menu_get_action() == MENU_ACTION_QUIT &&
-                menu_get_state() == MENU_STATE_MAIN) g_running = false;
-            menu_clear_action();
+            dispatch_menu_action();
             break;
         }
         switch (event->key.keysym.sym) {
@@ -667,36 +691,48 @@ static void handle_event(const SDL_Event *event)
     case SDL_MOUSEBUTTONUP:
         {
             bool pressed = (event->type == SDL_MOUSEBUTTONDOWN);
-            fsm_handle_mouse(event->button.x, event->button.y, pressed);
+            int mx = event->button.x, my = event->button.y;
+#ifndef BBB_SDL_STUB
+            int ww, wh;
+            SDL_GetWindowSize(g_window, &ww, &wh);
+            /* Presentation fills the window; map clicks back into the framebuffer. */
+            if (ww > 0 && wh > 0) { mx = mx*640/ww; my = my*480/wh; }
+#endif
+            if (menu_is_active()) {
+                menu_handle_mouse(mx, my, pressed);
+                dispatch_menu_action();
+                break;
+            }
+            if (my < 38 || my >= 368) break;
+            fsm_handle_mouse(mx, my, pressed);
             if (pressed) {
                 audio_event(AUDIO_EV_CLICK);
                 Participant *sel = house_input_selected();
-                house_input_click(event->button.x, event->button.y);
+                house_input_click(mx, my);
                 /* Segundo clique no chao: ordem de andar via walk;
                  * em outro participante: conversa sobe afinidade. */
                 Participant *now = house_input_selected();
                 if (sel && !now) {
                     GameState *gs = game_get_state();
-                    int near = -1;
-                    for (int i = 0; gs && i < gs->participant_count; i++) {
-                        Participant *q = &gs->participants[i];
-                        int dx = q->x - event->button.x, dy = q->y - event->button.y;
-                        if (q != sel && q->state != PARTICIPANT_STATE_ELIMINATED &&
-                            dx*dx + dy*dy <= 24*24) near = i;
-                    }
+                    Participant *clicked = house_input_at(mx, my);
+                    int near = clicked && clicked != sel ?
+                               (int)(clicked-gs->participants) : -1;
                     if (near >= 0) {
                         relations_conversation(sel->id, near,
                                                RELATIONS_CONVERSATION_DELTA);
                         log_event("%s conversa com %s", sel->name,
                                   gs->participants[near].name);
                     } else {
-                        walk_order(sel->id, event->button.x, event->button.y);
+                        if (my < 130) my = 130;
+                        if (my > 350) my = 350;
+                        if (mx < 30) mx = 30;
+                        if (mx > 610) mx = 610;
+                        walk_order(sel->id, mx, my);
                         log_event("%s vai para (%d,%d)", sel->name,
-                                  event->button.x, event->button.y);
+                                  mx, my);
                     }
                 }
             }
-            menu_handle_mouse(event->button.x, event->button.y, pressed);
         }
         break;
 
@@ -890,7 +926,7 @@ static bool stub_load_and_test(const char *dat_path)
             for (int i = 0; i < gs->participant_count; i++)
                 if (game_is_participant_active(i)) alive[n++] = i;
             int leader = -1;
-            int nom[3], nn = 0;
+            int nom[3] = {-1, -1, -1}, nn = 0;
             if (n == 2) { /* final: os dois no paredao, sem lider */
                 nom[0] = alive[0]; nom[1] = alive[1]; nn = 2;
             } else {

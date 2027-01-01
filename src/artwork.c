@@ -1,0 +1,65 @@
+#include "artwork.h"
+#include "dat.h"
+#include "window.h"
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { uint16_t *pixels, w, h; } Picture;
+static Picture raw[48], actors[12][72];
+/* Participant roster -> original art order (six men, then six women). */
+static const int art_order[12] = {0,6,1,2,3,7,8,9,4,5,10,11};
+
+static Picture *load_image(int id) {
+    if (id < 0 || id >= 48) return NULL;
+    Picture *p = &raw[id];
+    if (!p->pixels) p->pixels = dat_graph_load_image(id, &p->w, &p->h, NULL);
+    return p->pixels ? p : NULL;
+}
+
+bool artwork_region(int id, int sx, int sy, int sw, int sh,
+                    int x, int y, int w, int h) {
+    Picture *p = load_image(id);
+    uint16_t *fb = window_get_framebuffer();
+    if (!p || !fb || w <= 0 || h <= 0 || sx < 0 || sy < 0 ||
+        sw <= 0 || sh <= 0 || sx+sw > p->w || sy+sh > p->h) return false;
+    int y0 = y < 0 ? 0 : y, x0 = x < 0 ? 0 : x;
+    int y1 = y+h > WINDOW_HEIGHT ? WINDOW_HEIGHT : y+h;
+    int x1 = x+w > WINDOW_WIDTH ? WINDOW_WIDTH : x+w;
+    for (int dy = y0; dy < y1; dy++)
+        for (int dx = x0; dx < x1; dx++) {
+            uint16_t c = p->pixels[(sy+(dy-y)*sh/h)*p->w+sx+(dx-x)*sw/w];
+            if (c != 0xf81f) fb[dy*WINDOW_WIDTH+dx] = c;
+        }
+    return true;
+}
+
+bool artwork_image(int id, int x, int y) {
+    Picture *p = load_image(id);
+    return p && artwork_region(id, 0, 0, p->w, p->h, x, y, p->w, p->h);
+}
+
+void artwork_actor(int index, int frame, int x, int y, bool flip) {
+    if (index < 0 || index >= 12 || frame < 0 || frame >= 72) return;
+    Picture *p = &actors[art_order[index]][frame];
+    if (!p->pixels) p->pixels = dat_graph_load_packed(art_order[index]*909+frame, &p->w, &p->h);
+    if (!p->pixels) return;
+    /* The original 100x120 canvas has its ground anchor at (50,108). */
+    for (int yy = 0; yy < p->h; yy++)
+        for (int xx = 0; xx < p->w; xx++) {
+            uint16_t c = p->pixels[yy*p->w+(flip ? p->w-1-xx : xx)];
+            if (c != 0xf81f) window_set_pixel(x-50+xx, y-108+yy, c);
+        }
+}
+
+void artwork_portrait(int index, int x, int y, int w, int h) {
+    if (index < 0 || index >= 12) return;
+    int a = art_order[index];
+    artwork_region(31, (a%3)*80+1, (a/3)*80+1, 78, 78, x, y, w, h);
+}
+
+void artwork_shutdown(void) {
+    for (int i = 0; i < 48; i++) free(raw[i].pixels);
+    for (int i = 0; i < 12; i++)
+        for (int j = 0; j < 72; j++) free(actors[i][j].pixels);
+    memset(raw, 0, sizeof raw); memset(actors, 0, sizeof actors);
+}

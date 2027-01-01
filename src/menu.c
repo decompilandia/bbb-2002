@@ -11,6 +11,8 @@
 #include "graph.h"
 #include "window.h"
 #include "font.h"
+#include "artwork.h"
+#include "save.h"
 
 /* External string table from extracted/strings.txt */
 /* String IDs: 0=Menu Principal, 1=Créditos, 2=Menu de Escolha, etc. */
@@ -23,10 +25,10 @@ static const struct {
     {2, "Menu de Escolha"},
     {3, "Selecione um participante"},
     {20, "Jogar"},
-    {21, "Continuar Jogo"},
+    {21, "Continuar"},
     {22, "Ajuda"},
     {23, "Créditos"},
-    {24, "Sair do Jogo"},
+    {24, "Sair"},
     {25, "Voltar"},
     {26, "Aceitar"},
     {30, "Prova do Líder"},
@@ -55,11 +57,11 @@ static const struct {
 
 /* Main menu items (ids 20-24) */
 static MenuItem main_menu_items[] = {
-    {20, MENU_ACTION_NEW_GAME, 320, 200, true},   /* Jogar */
-    {21, MENU_ACTION_CONTINUE, 320, 240, false},  /* Continuar Jogo */
-    {22, MENU_ACTION_HELP, 320, 280, true},       /* Ajuda */
-    {23, MENU_ACTION_CREDITS, 320, 320, true},    /* Créditos */
-    {24, MENU_ACTION_QUIT, 320, 360, true}        /* Sair do Jogo */
+    {20, MENU_ACTION_NEW_GAME, 320, 155, true},   /* Jogar */
+    {21, MENU_ACTION_CONTINUE, 320, 202, false},  /* Continuar Jogo */
+    {22, MENU_ACTION_HELP, 320, 249, true},       /* Ajuda */
+    {23, MENU_ACTION_CREDITS, 320, 296, true},    /* Créditos */
+    {24, MENU_ACTION_QUIT, 320, 343, true}        /* Sair do Jogo */
 };
 #define MAIN_MENU_COUNT 5
 
@@ -74,9 +76,9 @@ static MenuItem pause_menu_items[] = {
 
 /* Options menu items */
 static MenuItem options_menu_items[] = {
-    {338, MENU_ACTION_NONE, 320, 200, true},  /* Duração do Dia */
-    {340, MENU_ACTION_NONE, 320, 240, true},  /* Volume */
-    {342, MENU_ACTION_BACK, 320, 280, true}   /* Voltar */
+    {338, MENU_ACTION_NONE, 320, 155, true},  /* Duração do Dia */
+    {340, MENU_ACTION_NONE, 320, 202, true},  /* Volume */
+    {342, MENU_ACTION_BACK, 320, 249, true}   /* Voltar */
 };
 #define OPTIONS_MENU_COUNT 3
 
@@ -145,6 +147,9 @@ bool menu_init(void)
     g_menu.initialized = true;
     g_menu.state = MENU_STATE_MAIN;
     g_menu.active = true;
+    FILE *saved = fopen("bbb_save.sav", "rb");
+    main_menu_items[1].enabled = saved != NULL;
+    if (saved) fclose(saved);
     setup_menu_items();
     return true;
 }
@@ -161,6 +166,7 @@ MenuState menu_get_state(void)
 
 void menu_set_state(MenuState state)
 {
+    g_menu.active = true;
     g_menu.prev_state = g_menu.state;
     g_menu.state = state;
     setup_menu_items();
@@ -198,11 +204,9 @@ static void move_selection(int delta)
 {
     if (g_menu.item_count == 0) return;
     
-    g_menu.selection += delta;
-    if (g_menu.selection < 0) {
-        g_menu.selection = g_menu.item_count - 1;
-    } else if (g_menu.selection >= g_menu.item_count) {
-        g_menu.selection = 0;
+    for (int i = 0; i < g_menu.item_count; i++) {
+        g_menu.selection = (g_menu.selection+delta+g_menu.item_count)%g_menu.item_count;
+        if (g_menu.items[g_menu.selection].enabled) break;
     }
 }
 
@@ -218,7 +222,8 @@ static void execute_item(MenuItem *item)
         g_menu.active = false;
         break;
     case MENU_ACTION_CONTINUE:
-        g_menu.active = false;
+        if (g_menu.state == MENU_STATE_PAUSE || Save_Load("bbb_save.sav") == 1)
+            g_menu.active = false;
         break;
     case MENU_ACTION_OPTIONS:
         menu_set_state(MENU_STATE_OPTIONS);
@@ -230,7 +235,11 @@ static void execute_item(MenuItem *item)
         menu_set_state(MENU_STATE_CREDITS);
         break;
     case MENU_ACTION_QUIT:
-        menu_set_state(MENU_STATE_CONFIRM_QUIT);
+        if (g_menu.state == MENU_STATE_CONFIRM_QUIT) g_menu.active = false;
+        else {
+            menu_set_state(MENU_STATE_CONFIRM_QUIT);
+            g_menu.last_action = MENU_ACTION_NONE;
+        }
         break;
     case MENU_ACTION_BACK:
         if (g_menu.prev_state == MENU_STATE_MAIN) {
@@ -256,41 +265,100 @@ void menu_update(float dt)
     (void)dt;
 }
 
+static void centered(const char *text, int y, uint16_t color, int scale)
+{
+    font_draw_text(text, 320-font_measure_text(text)*scale/2, y, color, scale);
+}
+
+static void button(const char *text, int x, int y, bool selected, bool enabled)
+{
+    artwork_region(11, 0, enabled ? (selected ? 37 : 0) : 74,
+                   148, 37, x, y, 148, 37);
+    if (selected && enabled) {
+        window_draw_rect(x+1, y+1, 146, 2, 0xff2c);
+        window_draw_rect(x+1, y+34, 146, 2, 0xff2c);
+    }
+    font_draw_text(text, x+74-font_measure_text(text), y+7,
+                   enabled ? 0xffff : 0xad55, 2);
+}
+
 void menu_render(void)
 {
     if (!g_menu.initialized || !g_menu.active) return;
-    window_clear(window_rgb_to_rgb565(0x10,0x10,0x40));
-    /* titulo + itens no framebuffer com fonte do jogo */
-    const char *title = "Big Brother Brasil 2002";
-    uint8_t buf[9*64*11];
-    struct { const char *t; int x,y; uint16_t c; } lines[16]; int n=0;
-    lines[n++]=(typeof(lines[0])){title,220,80,0xFFE0};
-    for(int i=0;i<g_menu.item_count && n<15;i++){
-        lines[n++]=(typeof(lines[0])){menu_get_string(g_menu.items[i].string_id),
-            g_menu.items[i].x-60, g_menu.items[i].y,
-            i==g_menu.selection?0xFFE0:0xFFFF};
-        if(i==g_menu.selection) lines[n++]=(typeof(lines[0])){">",g_menu.items[i].x-80,g_menu.items[i].y,0xFFE0};
+    window_clear(0x1088);
+    bool main = g_menu.state == MENU_STATE_MAIN;
+    bool info = g_menu.state == MENU_STATE_HELP || g_menu.state == MENU_STATE_CREDITS;
+    artwork_image(main ? 0 : info ? 3 : 1, 0, 0);
+    centered("BBB 2002", 97, 0xffff, 2);
+    if (main) {
+        for (int i = 0; i < g_menu.item_count; i++) {
+            MenuItem *item = &g_menu.items[i];
+            button(menu_get_string(item->string_id), 246, item->y-4,
+                   i == g_menu.selection, item->enabled);
+        }
+    } else if (g_menu.state == MENU_STATE_HELP) {
+        centered("COMO JOGAR", 155, 0xff2c, 2);
+        const char *help[] = {
+            "Clique em um participante para selecionar.",
+            "Depois, clique no chao para caminhar",
+            "ou em outro participante para conversar.",
+            "Cuide das necessidades e escape do paredao.",
+            "Espaco: pausa   + / -: velocidade",
+            "F5: salvar   F9: carregar   P: foto",
+            "ESC: sair da partida"
+        };
+        for (int i = 0; i < 7; i++) centered(help[i], 193+i*20, 0xffff, 1);
+    } else if (g_menu.state == MENU_STATE_CREDITS) {
+        centered("CREDITOS", 160, 0xff2c, 2);
+        centered("Big Brother Brasil - 2002", 211, 0xffff, 2);
+        centered("Assets e fonte originais de BBB.DAT", 253, 0xffff, 1);
+        centered("Decompilacao e port", 291, 0xffff, 1);
+        centered("Palhaco Cosquinha", 307, 0xffff, 2);
+    } else if (g_menu.state == MENU_STATE_CONFIRM_QUIT) {
+        centered("Sair do jogo?", 200, 0xffff, 2);
+        centered("Confirme para encerrar a partida.", 243, 0xffff, 1);
+        for (int i = 0; i < g_menu.item_count; i++)
+            button(menu_get_string(g_menu.items[i].string_id), 166+i*160, 340,
+                   i == g_menu.selection, true);
+    } else {
+        centered("Menu", 179, 0xffff, 2);
+        for (int i = 0; i < g_menu.item_count; i++) {
+            int y = 226+i*33;
+            window_draw_rect(245, y-3, 150, 29,
+                             i == g_menu.selection ? 0x4296 : 0x210c);
+            centered(menu_get_string(g_menu.items[i].string_id), y,
+                     i == g_menu.selection ? 0xff2c : 0xffff, 2);
+        }
     }
-    uint16_t *fb=window_get_framebuffer(); if(!fb) return;
-    for(int li=0;li<n;li++){
-        memset(buf,0,sizeof buf);
-        font_render_text(lines[li].t,buf,9*64,11,0,0,255);
-        for(int gy=0;gy<11;gy++)for(int gx=0;gx<9*64;gx++)
-            if(buf[gy*9*64+gx]){
-                int px=lines[li].x+gx, py=lines[li].y+gy;
-                if(px>=0&&px<640&&py>=0&&py<480) fb[py*640+px]=lines[li].c;
-            }
-    }
+    if (info) button("Voltar", 246, 340, true, true);
+    window_draw_rect(154, 416, 332, 44, 0x0846);
+    const char *hint = main ? "SETAS: escolher   ENTER: confirmar" :
+        g_menu.state == MENU_STATE_CONFIRM_QUIT ? "SETAS: Sim/Nao   ENTER: confirmar   ESC: voltar" :
+                                                "ENTER ou ESC: voltar";
+    centered(hint, 423, 0xffff, 1);
+    centered(main && !main_menu_items[1].enabled ?
+             "Continuar disponivel depois de salvar com F5" :
+             "Big Brother Brasil", 442, 0xadba, 1);
 }
 
 void menu_handle_key(int keycode)
 {
     if (!g_menu.initialized) return;
     
-    /* Arrow keys for navigation */
-    if (keycode == 273 || keycode == 'w' || keycode == 'W') { /* Up */
+    if ((g_menu.state == MENU_STATE_HELP || g_menu.state == MENU_STATE_CREDITS) &&
+        (keycode == 13 || keycode == 27 || keycode == ' ')) {
+        menu_set_state(MENU_STATE_MAIN); return;
+    }
+    if (g_menu.state == MENU_STATE_CONFIRM_QUIT &&
+        (keycode == 1073741904 || keycode == 276 ||
+         keycode == 1073741903 || keycode == 275)) {
+        move_selection(keycode == 1073741904 || keycode == 276 ? -1 : 1);
+        return;
+    }
+    /* Accept SDL2 arrows as well as the old SDL1 key values. */
+    if (keycode == 1073741906 || keycode == 273 || keycode == 'w' || keycode == 'W') { /* Up */
         move_selection(-1);
-    } else if (keycode == 274 || keycode == 's' || keycode == 'S') { /* Down */
+    } else if (keycode == 1073741905 || keycode == 274 || keycode == 's' || keycode == 'S') { /* Down */
         move_selection(1);
     } else if (keycode == 13 || keycode == ' ') { /* Enter/Space */
         if (g_menu.selection < g_menu.item_count) {
@@ -307,11 +375,20 @@ void menu_handle_mouse(int x, int y, bool pressed)
 {
     if (!g_menu.initialized) return;
     
+    if (pressed && g_menu.item_count == 0 &&
+        ((x >= 246 && x < 394 && y >= 340 && y < 377) ||
+         (x >= 154 && x < 486 && y >= 416 && y < 460))) {
+        menu_set_state(MENU_STATE_MAIN); return;
+    }
     /* Check hover over menu items */
     for (int i = 0; i < g_menu.item_count; i++) {
         MenuItem *item = &g_menu.items[i];
-        if (x >= item->x - 50 && x <= item->x + 150 &&
-            y >= item->y - 10 && y <= item->y + 20) {
+        bool main = g_menu.state == MENU_STATE_MAIN;
+        bool confirm = g_menu.state == MENU_STATE_CONFIRM_QUIT;
+        int ix = confirm ? 166+i*160 : 246;
+        int iy = main ? item->y-4 : confirm ? 340 : 223+i*33;
+        int height = main || confirm ? 37 : 29;
+        if (item->enabled && x >= ix && x < ix+148 && y >= iy && y < iy+height) {
             g_menu.selection = i;
             if (pressed) {
                 execute_item(item);

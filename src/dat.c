@@ -30,6 +30,9 @@ typedef struct {
 } DatFile;
 
 static DatFile g_dat_files[DAT_TYPE_COUNT];
+static uint32_t *g_packed_records;
+static uint8_t *g_packed_data;
+static uint32_t g_packed_count, g_packed_size;
 
 /* Parse 40-byte directory entries: 32-byte name + 4-byte offset + 4-byte size */
 static bool parse_directory(DatType type)
@@ -60,6 +63,13 @@ static bool parse_directory(DatType type)
         g_dat_files[type].entries[i].size = 0; /* size = next offset, filled later */
     }
     
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t start = g_dat_files[type].entries[i].offset;
+        uint32_t end = i + 1 < count ? g_dat_files[type].entries[i + 1].offset
+                                    : g_dat_files[type].size;
+        if (end < start || end > g_dat_files[type].size) return false;
+        g_dat_files[type].entries[i].size = end - start;
+    }
     return true;
 }
 
@@ -105,12 +115,77 @@ bool dat_init(const char *primary_path)
 
 void dat_shutdown(void)
 {
+    free(g_packed_records); g_packed_records = NULL;
+    free(g_packed_data); g_packed_data = NULL;
+    g_packed_count = g_packed_size = 0;
     for (int i = 0; i < DAT_TYPE_COUNT; i++) {
         if (g_dat_files[i].fp) {
             fclose(g_dat_files[i].fp);
             g_dat_files[i].fp = NULL;
         }
     }
+}
+
+/* After the raw surfaces: count * 20-byte records, then an indexed RLE blob.
+ * Each run has a uint16 row delta, int16 byte delta, uint8 length and indices.
+ * Deltas are relative to the END of the previous run; 0xffffffff ends a sprite.
+ * Verified against the original blitter at 0042fa80, loader at 0042dc10. */
+uint16_t *dat_graph_load_packed(int id, uint16_t *width, uint16_t *height)
+{
+    if (!g_packed_data) {
+        uint32_t off, size, hdr[5];
+        GraphEntry *entries = NULL;
+        int count = 0;
+        if (!dat_find_section(DAT_TYPE_PRIMARY, "[GRAPH]", &off, &size) ||
+            dat_read(DAT_TYPE_PRIMARY, off, hdr, sizeof hdr) != sizeof hdr ||
+            !dat_graph_load_headers(&entries, &count)) return NULL;
+        uint32_t table = entries[count-1].offset + entries[count-1].size;
+        free(entries);
+        if (!hdr[3] || hdr[3] > 100000 || table > size ||
+            hdr[3] > (size-table)/20 || hdr[4] > size-table-hdr[3]*20) return NULL;
+        uint32_t *records = malloc(hdr[3]*20);
+        uint8_t *data = malloc(hdr[4]);
+        if (!records || !data ||
+            dat_read(DAT_TYPE_PRIMARY, off+table, records, hdr[3]*20) != hdr[3]*20 ||
+            dat_read(DAT_TYPE_PRIMARY, off+table+hdr[3]*20, data, hdr[4]) != hdr[4]) {
+            free(records); free(data); return NULL;
+        }
+        g_packed_records = records; g_packed_data = data;
+        g_packed_count = hdr[3]; g_packed_size = hdr[4];
+    }
+    if (id < 0 || (uint32_t)id >= g_packed_count) return NULL;
+    const uint32_t *r = g_packed_records + id*5;
+    if (!r[2] || !r[3] || r[2] > 2048 || r[3] > 2048 ||
+        r[0] >= g_packed_size || g_packed_size < 512 || r[1] > g_packed_size-512)
+        return NULL;
+    int total = r[2]*r[3], dst = 0;
+    uint16_t *pixels = malloc((size_t)total*2);
+    if (!pixels) return NULL;
+    for (int i = 0; i < total; i++) pixels[i] = 0xf81f;
+    uint32_t pos = r[0];
+    while (pos <= g_packed_size-4) {
+        uint32_t delta;
+        memcpy(&delta, g_packed_data+pos, 4); pos += 4;
+        if (delta == UINT32_MAX) {
+            if (width) *width = r[2];
+            if (height) *height = r[3];
+            return pixels;
+        }
+        if (pos >= g_packed_size) break;
+        int dx = (int16_t)(delta >> 16);
+        int64_t next = (int64_t)dst + (delta & 65535)*r[2] + dx/2;
+        int len = g_packed_data[pos++];
+        if ((dx & 1) || next < 0 || next+len > total ||
+            (uint32_t)len > g_packed_size-pos) break;
+        dst = (int)next;
+        for (int i = 0; i < len; i++) {
+            uint16_t color;
+            memcpy(&color, g_packed_data+r[1]+g_packed_data[pos++]*2, 2);
+            pixels[dst++] = color;
+        }
+    }
+    free(pixels);
+    return NULL;
 }
 
 bool dat_find_section(DatType type, const char *section_tag,

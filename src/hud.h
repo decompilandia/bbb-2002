@@ -4,6 +4,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "needs.h"
 
 /* HUD colors (RGB565) */
 #define HUD_BG_COLOR        0x0000  /* Black background */
@@ -36,6 +37,7 @@ void hud_shutdown(void);
 
 /* Render HUD for selected participant (participant ID, -1 for none) */
 void hud_render(int selected);
+void hud_set_status(const Needs *needs, int leader_id, int game_speed);
 
 #ifdef __cplusplus
 }
