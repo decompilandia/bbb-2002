@@ -1541,6 +1541,31 @@ int selftest_run(void) {
                     "frente21: eliminacao resolve o mais votado");
     }
 
+    /* Frente 22: diario recusa participant_id fora dos slots, ranking
+     * nao troca vencedor ja definido e eventlog recusa dia/hora invalidos. */
+    {
+        diary_init();
+        diary_clear();
+        test_assert(!diary_add(GAME_MAX_PARTICIPANTS, 1, 12, 0, "x") &&
+                    !diary_add(999, 1, 12, 0, "x") &&
+                    diary_add(GAME_MAX_PARTICIPANTS - 1, 1, 12, 0, "x") &&
+                    diary_count() == 1,
+                    "frente22: diario recusa participant_id fora dos slots");
+        ranking_init();
+        test_assert(ranking_set_winner(7) && !ranking_set_winner(3) &&
+                    ranking_winner() == 7 && ranking_set_winner(7) &&
+                    !ranking_record_elimination(999, 30) &&
+                    !ranking_set_winner(-1),
+                    "frente22: ranking nao troca vencedor nem aceita id invalido");
+        ranking_shutdown();
+        eventlog_init();
+        test_assert(!eventlog_add(-1, 12, "x") && !eventlog_add(1, 24, "x") &&
+                    !eventlog_add(1, -1, "x") && !eventlog_add(1, 12, "") &&
+                    !eventlog_add(1, 12, NULL) && eventlog_add(1, 12, "ok") &&
+                    eventlog_count() == 1,
+                    "frente22: eventlog recusa dia/hora/mensagem invalidos");
+    }
+
     /* 18. Cleanup */
     fsm_shutdown();
     game_shutdown();

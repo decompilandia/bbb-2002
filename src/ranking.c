@@ -1,4 +1,5 @@
 #include "ranking.h"
+#include "game.h"
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -49,7 +50,7 @@ bool ranking_record_elimination(int participant_id, int day) {
     RankingElimination *tmp;
     size_t new_capacity;
 
-    if (participant_id < 0) {
+    if (participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS) {
         return false;
     }
     if (winner_id == participant_id) {
@@ -86,8 +87,11 @@ bool ranking_record_elimination(int participant_id, int day) {
 }
 
 bool ranking_set_winner(int participant_id) {
-    if (participant_id < 0) {
+    if (participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS) {
         return false;
+    }
+    if (winner_id != -1 && winner_id != participant_id) {
+        return false; /* vencedor ja definido nao e trocado */
     }
     if (is_eliminated(participant_id)) {
         return false;

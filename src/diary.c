@@ -1,4 +1,5 @@
 #include "diary.h"
+#include "game.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,7 +53,7 @@ bool diary_add(int participant_id, int day, int hour, int mood, const char *text
     if (!s_initialized) {
         return false;
     }
-    if (participant_id < 0) {
+    if (participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS) {
         return false;
     }
     if (day < 0) {

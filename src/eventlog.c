@@ -33,7 +33,8 @@ bool eventlog_add(int day, int hour, const char *message)
 {
     EventLogEntry *entry;
 
-    if (!g_ready || message == NULL)
+    if (!g_ready || message == NULL || message[0] == '\0' ||
+        day < 0 || hour < 0 || hour > 23)
         return false;
 
     entry = &g_entries[g_head];
