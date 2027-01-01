@@ -9,6 +9,14 @@
 #include "eventlog.h"
 #include "daycycle.h"
 #include "object.h"
+#include "diary.h"
+#include "rooms.h"
+#include "party.h"
+#include "angel.h"
+#include "shop.h"
+#include "bigfone.h"
+#include "ranking.h"
+#include "publicvote.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -210,7 +218,110 @@ int selftest_run(void) {
         if (fp) fclose(fp);
     }
 
-    /* 14. Cleanup */
+    /* 14. Rodada 40: diario/comodos/festa/anjo/mercado/bigfone/ranking/voto publico */
+    test_assert(diary_init() && diary_add(1, 3, 20, 50, "confissao um") &&
+                diary_add(2, 3, 21, -20, "confissao dois") &&
+                diary_add(1, 4, 9, 999, "confissao tres") &&
+                diary_count() == 3 && diary_count_for(1) == 2 &&
+                diary_last_for(1) && diary_last_for(1)->mood == 100 &&
+                diary_get(0) && diary_get(0)->participant_id == 1 &&
+                !diary_add(1, 4, 9, 0, NULL) && diary_dump("/tmp/bbb-diary.txt"),
+                "diary add/count/last/dump");
+    diary_shutdown();
+    {
+        const RoomInfo *q = rooms_get(ROOM_QUARTO);
+        int ok = rooms_count() == ROOM_COUNT && q && q->w >= 40 &&
+                 rooms_name(ROOM_CONFESSIONARIO) != NULL &&
+                 rooms_name(ROOM_NONE) == NULL &&
+                 rooms_at_point(-100, -100) == ROOM_NONE &&
+                 q && rooms_at_point(q->x + q->w / 2, q->y + q->h / 2) == ROOM_QUARTO;
+        for (int i = 0; i < ROOM_COUNT && ok; i++) {
+            const RoomInfo *a = rooms_get((RoomId)i);
+            if (!a || a->x < 0 || a->y < 0 || a->x + a->w > 640 ||
+                a->y + a->h > 480 || a->capacity <= 0) ok = 0;
+            for (int j = i + 1; j < ROOM_COUNT && ok; j++) {
+                const RoomInfo *b = rooms_get((RoomId)j);
+                if (a->x < b->x + b->w && b->x < a->x + a->w &&
+                    a->y < b->y + b->h && b->y < a->y + a->h) ok = 0;
+            }
+        }
+        test_assert(ok, "rooms retangulos validos sem overlap");
+    }
+    test_assert(party_init() && party_start(5, 1) && party_is_active() &&
+                party_add_guest(1) && party_add_guest(2) &&
+                !party_add_guest(1) && party_guest_count() == 2 &&
+                party_fun_bonus(1) > 0.0f && party_fun_bonus(9) == 0.0f &&
+                party_theme_name(0) != NULL && party_theme_name(99) == NULL,
+                "party festa/convidados/bonus");
+    party_end();
+    test_assert(!party_is_active() && party_get_day() == -1,
+                "party encerra");
+    party_shutdown();
+    test_assert(angel_init() && angel_grant(3, 6) &&
+                angel_get_holder() == 3 && angel_has_immunity(3) &&
+                !angel_use_immunity(4) && angel_use_immunity(3) &&
+                !angel_has_immunity(3) && angel_is_used() &&
+                !angel_use_immunity(3),
+                "angel imunidade uso unico");
+    angel_shutdown();
+    {
+        float fome = 0.0f;
+        int preco = shop_item_price(0);
+        test_assert(shop_init(10) && shop_item_count() >= 6 && preco > 0 &&
+                    shop_item_name(0) != NULL && shop_item_name(99) == NULL &&
+                    shop_buy(0) && shop_balance() == 10 - preco &&
+                    shop_inventory(0) == 1 && shop_consume(0, &fome) &&
+                    fome > 0.0f && shop_inventory(0) == 0 &&
+                    shop_earn(5) && !shop_earn(0),
+                    "shop compra/consome/estalecas");
+        shop_init(0);
+        test_assert(!shop_buy(0) && shop_balance() == 0,
+                    "shop sem saldo nao compra");
+        shop_shutdown();
+    }
+    test_assert(bigfone_init() && bigfone_message_count() >= 4 &&
+                bigfone_ring(7, 18, 2) && bigfone_is_ringing() &&
+                !bigfone_ring(7, 18, 1) && bigfone_answer(5) == 2 &&
+                !bigfone_is_ringing() && bigfone_last_answerer() == 5 &&
+                bigfone_ring_count() == 1 && bigfone_answer(5) == -1 &&
+                bigfone_message_text(0) != NULL &&
+                bigfone_message_text(99) == NULL,
+                "bigfone toca/atende/mensagem");
+    bigfone_shutdown();
+    test_assert(ranking_init() && ranking_record_elimination(5, 14) &&
+                ranking_record_elimination(3, 21) &&
+                !ranking_record_elimination(3, 22) &&
+                ranking_set_winner(7) && ranking_winner() == 7 &&
+                ranking_get_position(7) == 1 &&
+                ranking_get_position(3) == 2 &&
+                ranking_get_position(5) == 3 &&
+                ranking_get_position(99) == -1 &&
+                ranking_elimination_day(5) == 14 && ranking_count() == 3,
+                "ranking vencedor/eliminados");
+    ranking_shutdown();
+    {
+        int nom[3] = {1, 2, 3};
+        int p1[3], soma = 0, maxp = -1, ok = 1;
+        test_assert(publicvote_init() &&
+                    publicvote_run(2002u, nom, 3, NULL) &&
+                    publicvote_count() == 3,
+                    "publicvote roda");
+        for (int i = 0; i < 3; i++) {
+            p1[i] = publicvote_percent(nom[i]);
+            soma += p1[i];
+            if (p1[i] < 0 || p1[i] > 100) ok = 0;
+            if (p1[i] > maxp) maxp = p1[i];
+        }
+        ok = ok && soma == 100 && publicvote_percent(99) == -1 &&
+             publicvote_percent(publicvote_eliminated()) == maxp;
+        publicvote_run(2002u, nom, 3, NULL);
+        for (int i = 0; i < 3; i++)
+            if (publicvote_percent(nom[i]) != p1[i]) ok = 0;
+        test_assert(ok, "publicvote soma 100 deterministico");
+        publicvote_shutdown();
+    }
+
+    /* 15. Cleanup */
     fsm_shutdown();
     game_shutdown();
 
