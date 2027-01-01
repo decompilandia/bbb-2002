@@ -13,7 +13,7 @@
 static uint16_t *house;
 static int map_w, map_h;
 static float camera_x, camera_y, scale = .85f;
-static bool overview, following = true;
+static bool overview;
 
 static uint32_t word(const unsigned char *p) { uint32_t v; memcpy(&v,p,4); return v; }
 static uint16_t half(const unsigned char *p) { uint16_t v; memcpy(&v,p,2); return v; }
@@ -57,7 +57,7 @@ invalid:
 done:
     free(t); free(m); return ok;
 }
-void house_view_shutdown(void) { free(house); house = NULL; overview = false; following = true; }
+void house_view_shutdown(void) { free(house); house = NULL; overview = false; }
 void house_view_prepare(void) {
     GameState *g = game_get_state();
     if (overview) {
@@ -65,7 +65,7 @@ void house_view_prepare(void) {
         camera_x = (map_w-640/scale)/2; camera_y = 0;
     } else {
         scale = .85f;
-        if (following && g && g->active_participant_id >= 0 && g->active_participant_id < g->participant_count) {
+        if (g && g->active_participant_id >= 0 && g->active_participant_id < g->participant_count) {
             Participant *p = &g->participants[g->active_participant_id];
             camera_x = p->x*4-320/scale;
             camera_y = p->y*4-195/scale;
@@ -97,9 +97,10 @@ bool house_view_unproject(int sx, int sy, int *x, int *y) {
 }
 float house_view_scale(void) { return scale; }
 bool house_view_overview(void) { return overview; }
-void house_view_toggle(void) { overview = !overview; if (!overview) following = true; }
-void house_view_follow(void) { overview = false; following = true; }
-void house_view_pan(int x, int y) { if (overview) return; following = false; camera_x += x*120; camera_y += y*90; }
+void house_view_toggle(void) { overview = !overview; }
+void house_view_follow(void) { overview = false; }
+/* Arrow input must never latch the camera away from the player. */
+void house_view_pan(int x, int y) { (void)x; (void)y; }
 void house_view_text(const char *text, int x, int y, uint16_t color) {
     /* A one-pixel halo preserves the art between letters, without a label box. */
     font_draw_text(text,x-1,y,0x0000,1); font_draw_text(text,x+1,y,0x0000,1);

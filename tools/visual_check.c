@@ -106,7 +106,8 @@ int main(void) {
     menu_set_selection(3); menu_handle_key(13); assert(menu_get_state() == MENU_STATE_CREDITS);
     menu_render(); assert(window_present_ppm_binary("/tmp/bbb-creditos.ppm"));
     menu_handle_click(20, 440); assert(menu_get_state() == MENU_STATE_CREDITS);
-    menu_handle_click(320, 440); assert(menu_get_state() == MENU_STATE_MAIN);
+    menu_handle_click(320, 440); assert(menu_get_state() == MENU_STATE_CREDITS);
+    menu_handle_click(320, 355); assert(menu_get_state() == MENU_STATE_MAIN);
     menu_handle_click(320, 350); assert(menu_get_state() == MENU_STATE_CONFIRM_QUIT);
     menu_handle_click(400, 356); assert(menu_get_state() == MENU_STATE_MAIN);
     menu_handle_click(320, 350); assert(menu_get_state() == MENU_STATE_CONFIRM_QUIT);

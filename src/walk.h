@@ -7,6 +7,7 @@ void walk_reset(void);
 int walk_is_moving(int idx);
 void walk_order(int idx, int x, int y);
 int walk_blocked(float x, float y); /* dentro de movel solido */
+void walk_direction(int idx, float *dx, float *dy);
 
 #endif /* BBB_WALK_H */
 

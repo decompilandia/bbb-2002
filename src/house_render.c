@@ -8,12 +8,12 @@
 #include "autonomy.h"
 #include "house_view.h"
 #include "house_objects.h"
+#include "walk.h"
 #include <math.h>
 #include <string.h>
 
 static bool initialized;
 static float animation_time;
-static int previous_x[GAME_MAX_PARTICIPANTS], previous_y[GAME_MAX_PARTICIPANTS];
 static int facing[GAME_MAX_PARTICIPANTS];
 static bool flipped[GAME_MAX_PARTICIPANTS];
 
@@ -22,15 +22,27 @@ bool house_render_init(void) {
     initialized = font_load() && house_view_init();
     GameState *gs = game_get_state();
     if (gs) for (int i = 0; i < gs->participant_count; i++) {
-        previous_x[i] = gs->participants[i].x;
-        previous_y[i] = gs->participants[i].y;
-        facing[i] = 6;
+        facing[i] = 8;
         flipped[i] = false;
     }
     return initialized;
 }
 void house_render_shutdown(void) { initialized = false; animation_time = 0; house_view_shutdown(); }
-void house_render_update(float dt) { animation_time += dt; }
+void house_render_update(float dt) {
+    if (!isfinite(dt) || dt <= 0) return;
+    animation_time = fmodf(animation_time+dt, 1024.f);
+    GameState *gs = game_get_state();
+    if (!gs) return;
+    for (int i = 0; i < gs->participant_count; i++) {
+        float dx, dy;
+        walk_direction(i, &dx, &dy);
+        if (gs->participants[i].state != PARTICIPANT_STATE_WALKING || (!dx && !dy)) continue;
+        /* GRAPH 0..71: nine headings per row, 0=back, 4=side, 8=front.
+         * Use float movement, not differences of rounded screen positions. */
+        facing[i] = (int)lroundf(atan2f(fabsf(dx), -dy)*8.f/(float)M_PI);
+        if (dx) flipped[i] = dx < 0;
+    }
+}
 
 static void shadow(int x, int y, bool selected) {
     float scale = house_view_scale();
@@ -87,18 +99,12 @@ void house_render_frame(void) {
         }
         int sx, sy; house_view_project(p->x, p->y, &sx, &sy);
         shadow(sx, sy, selected);
-        int dx = p->x-previous_x[i], dy = p->y-previous_y[i];
-        int frame = 6;
+        int frame = facing[i];
         if (p->state == PARTICIPANT_STATE_WALKING) {
-            if (dx || dy) {
-                facing[i] = dy < 0 ? (dx ? 1 : 0) : dy > 0 ? (dx ? 5 : 6) : 3;
-                flipped[i] = dx < 0;
-            }
             frame = 36+((int)(animation_time*8)%4)*9+facing[i];
         }
         artwork_actor_scaled(i%12, frame, sx, sy,
-                      p->state == PARTICIPANT_STATE_WALKING && flipped[i], scale);
-        previous_x[i] = p->x; previous_y[i] = p->y;
+                      flipped[i], scale);
     }
     while (prop < np) {
         int k = props[prop++], sx, sy;

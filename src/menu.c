@@ -71,6 +71,7 @@ static struct {
     bool confirm_abandon;   /* 333 vs 334 */
     int help_page;          /* 351..354 */
     int credits_page;
+    int help_scroll;
 } g_menu;
 
 /* Options panel values come from the runtime Config bound by main; headless
@@ -201,6 +202,7 @@ void menu_set_state(MenuState state)
     g_menu.prev_state = g_menu.state;
     g_menu.state = state;
     g_menu.help_page = 0;
+    g_menu.help_scroll = 0;
     g_menu.credits_page = 0;
     setup_menu_items();
 }
@@ -329,84 +331,92 @@ static void button(const char *text, int x, int y, bool selected, bool enabled)
                    enabled ? 0xffff : 0xad55, 2);
 }
 
-/* Word-wrap for the original help strings; returns the y after the last line. */
-static int wrap_text(const char *text, int x, int y, int line_h,
-                     int max_w, uint16_t color) {
-    if (!text) return y;
-    char line[256];
-    size_t len = 0;
+/* Layout uses original GRAPH 2 logo + GRAPH 3 panel. Its embedded button
+ * is the only return button. Text stays in the panel's 416x165 viewport. */
+#define INFO_X 112
+#define INFO_Y 163
+#define INFO_W 416
+#define INFO_ROWS 11
+#define INFO_LINE_H 15
+typedef struct { char text[256]; uint16_t color; } InfoLine;
+static InfoLine info_lines[256];
+static int info_count;
+
+static void info_text(const char *text, uint16_t color) {
     const char *p = text;
-    while (*p) {
-        const char *word = p;
-        while (*p && *p != ' ') p++;
-        size_t wlen = (size_t)(p - word);
-        size_t need = len + (len ? 1 : 0) + wlen;
-        if (need >= sizeof line) need = sizeof line - 1;
-        memcpy(line + len, word, wlen > sizeof line - 1 - len ? sizeof line - 1 - len : wlen);
-        len += wlen > sizeof line - 1 - len ? sizeof line - 1 - len : wlen;
-        line[len] = '\0';
-        if (font_measure_text(line) > max_w && len > wlen) {
-            line[len - wlen - 1] = '\0';
-            font_draw_text(line, x, y, color, 1);
-            y += line_h;
-            snprintf(line, sizeof line, "%.*s", (int)wlen, word);
-            len = wlen;
-        }
+    if (!p) return;
+    do {
         while (*p == ' ') p++;
-        if (*p) {
-            line[len++] = ' ';
-            line[len] = '\0';
+        char line[256] = {0};
+        int len = 0, space_len = -1;
+        const char *space_next = NULL;
+        while (*p && *p != '\n') {
+            /* Preserve the Latin-1 UTF-8 pairs accepted by font.c. */
+            int bytes = ((unsigned char)*p == 0xc2 || (unsigned char)*p == 0xc3) &&
+                        ((unsigned char)p[1] & 0xc0) == 0x80 ? 2 : 1;
+            if (len+bytes >= (int)sizeof line) break;
+            memcpy(line+len, p, bytes); line[len+bytes] = '\0';
+            if (font_measure_text(line) > INFO_W) {
+                line[len] = '\0';
+                if (space_next) { line[space_len] = '\0'; p = space_next; }
+                break;
+            }
+            if (*p == ' ') { space_len = len; space_next = p+1; }
+            len += bytes; p += bytes;
         }
-    }
-    if (len) {
-        font_draw_text(line, x, y, color, 1);
-        y += line_h;
-    }
-    return y;
+        if (*p == '\n') p++;
+        if (info_count < (int)(sizeof info_lines/sizeof info_lines[0])) {
+            snprintf(info_lines[info_count].text, sizeof info_lines[0].text, "%s", line);
+            info_lines[info_count++].color = color;
+        }
+    } while (*p);
 }
 
-static void render_help(void) {
-    static const int pair_ids[5][2] = {
-        {355, 356}, {357, 358}, {359, 360}, {361, 362}, {363, 364}
-    };
-    int page = g_menu.help_page % 4;
-    centered(menu_get_string(349), 58, 0xff6a, 2);
-    centered(menu_get_string(351 + page), 92, 0x5e9a, 1);
-    int y = 118;
-    if (page == 0) {
-        for (int i = 0; i < 5; i++) {
-            font_draw_text(menu_get_string(pair_ids[i][0]), 32, y, 0xff6a, 1);
-            y = wrap_text(menu_get_string(pair_ids[i][1]), 32, y + 14, 15, 576, 0xffff);
-            y += 4;
-        }
-    } else if (page == 1) {
-        y = wrap_text(menu_get_string(365), 32, y, 16, 576, 0xffff);
-        y = wrap_text(menu_get_string(366), 32, y + 6, 16, 576, 0xffff);
-    } else if (page == 2) {
-        y = wrap_text(menu_get_string(367), 32, y, 16, 576, 0xffff);
-        y = wrap_text(menu_get_string(368), 32, y + 6, 16, 576, 0xffff);
+static void info_build(void) {
+    info_count = 0;
+    if (g_menu.state == MENU_STATE_CREDITS) {
+        for (int i = 0; i < credits_count(); i++)
+            info_text(credits_line(i), credits_color(i) == 7 ? 0xff6a : 0xffff);
+        if (!info_count) info_text(credits_copyright(), 0xffff);
     } else {
-        for (int id = 369; id <= 372; id++) {
-            font_draw_text(menu_get_string(id), 32, y, 0xffff, 1);
-            y += 18;
-        }
+        static const int first[] = {355,365,367,369}, last[] = {364,366,368,372};
+        for (int id = first[g_menu.help_page]; id <= last[g_menu.help_page]; id++)
+            info_text(menu_get_string(id), g_menu.help_page == 0 && (id & 1) ? 0xff6a : 0xffff);
     }
-    button(menu_get_string(374), 246, 423, true, true);
 }
 
-static void render_credits(void) {
-    centered(menu_get_string(1), 58, 0xff6a, 2);
-    if (credits_count() <= 0) {
-        centered(credits_copyright(), 200, 0xffff, 1);
-    } else {
-        int first = g_menu.credits_page;
-        for (int i = 0; i < 15 && first + i < credits_count(); i++) {
-            int idx = first + i;
-            uint16_t color = credits_color(idx) == 7 ? 0xff6a : 0xffff;
-            centered(credits_line(idx), 92 + i * 20, color, 1);
-        }
+static void info_scroll(int delta) {
+    info_build();
+    int *offset = g_menu.state == MENU_STATE_CREDITS ? &g_menu.credits_page : &g_menu.help_scroll;
+    int last = info_count > INFO_ROWS ? info_count-INFO_ROWS : 0;
+    *offset += delta;
+    if (*offset < 0) *offset = 0;
+    if (*offset > last) *offset = last;
+}
+
+static void render_info(void) {
+    bool help = g_menu.state == MENU_STATE_HELP;
+    /* One logo, not the repeated 5x5 logo field baked into GRAPH 2/3. */
+    artwork_region(2, 0, 0, 128, 96, 0, 0, 640, 480);
+    artwork_overlay(3, 2, 0, 0);
+    centered(menu_get_string(help ? 349 : 1), 103, 0xff6a, 2);
+    if (help) centered(menu_get_string(351+g_menu.help_page), 144, 0xffff, 1);
+    info_build();
+    int first = help ? g_menu.help_scroll : g_menu.credits_page;
+    for (int i = 0; i < INFO_ROWS && first+i < info_count; i++) {
+        InfoLine *line = &info_lines[first+i];
+        int x = help ? INFO_X : 320-font_measure_text(line->text)/2;
+        font_draw_text(line->text, x, INFO_Y+i*INFO_LINE_H, line->color, 1);
     }
-    button(menu_get_string(25), 246, 423, true, true);
+    /* Label the button already present in GRAPH 3; do not add a second one. */
+    centered(menu_get_string(help ? 374 : 25), 348, 0xffff, 2);
+    if (info_count > INFO_ROWS) {
+        font_draw_text("<", 176, 348, first > 0 ? 0xff6a : 0xad55, 2);
+        font_draw_text(">", 452, 348, first+INFO_ROWS < info_count ? 0xff6a : 0xad55, 2);
+        char position[32];
+        snprintf(position, sizeof position, "%d/%d", first+1, info_count);
+        centered(position, 382, 0xffff, 1);
+    }
 }
 
 void menu_render(void)
@@ -415,7 +425,8 @@ void menu_render(void)
     window_clear(0x1088);
     bool main = g_menu.state == MENU_STATE_MAIN;
     bool info = g_menu.state == MENU_STATE_HELP || g_menu.state == MENU_STATE_CREDITS;
-    artwork_image(main ? 0 : info ? 3 : 1, 0, 0);
+    if (info) { render_info(); return; }
+    artwork_image(main ? 0 : 1, 0, 0);
     if (main) {
         centered(menu_get_string(0), 97, 0xffff, 2);
         for (int i = 0; i < g_menu.item_count; i++) {
@@ -423,10 +434,7 @@ void menu_render(void)
             button(menu_get_string(item->string_id), 246, item->y-4,
                    i == g_menu.selection, item->enabled);
         }
-    } else if (g_menu.state == MENU_STATE_HELP) {
-        render_help();
-    } else if (g_menu.state == MENU_STATE_CREDITS) {
-        render_credits();
+
     } else if (g_menu.state == MENU_STATE_OPTIONS) {
         centered(menu_get_string(337), 97, 0xffff, 2);
         for (int i = 0; i < g_menu.item_count; i++) {
@@ -459,11 +467,22 @@ void menu_handle_key(int keycode)
 {
     if (!g_menu.initialized) return;
     
+    if (g_menu.state == MENU_STATE_HELP || g_menu.state == MENU_STATE_CREDITS) {
+        if (keycode == 1073741899 || keycode == 1073741902) {
+            info_scroll(keycode == 1073741902 ? INFO_ROWS : -INFO_ROWS); return;
+        }
+        if (g_menu.state == MENU_STATE_HELP &&
+            (keycode == 1073741906 || keycode == 273 || keycode == 'w' ||
+             keycode == 1073741905 || keycode == 274 || keycode == 's')) {
+            info_scroll(keycode == 1073741906 || keycode == 273 || keycode == 'w' ? -1 : 1); return;
+        }
+    }
     if (g_menu.state == MENU_STATE_HELP) {
         bool left = keycode == 1073741904 || keycode == 276 || keycode == 'a' || keycode == 'A';
         bool right = keycode == 1073741903 || keycode == 275 || keycode == 'd' || keycode == 'D';
         if (left || right) {
             g_menu.help_page = (g_menu.help_page + (right ? 1 : 3)) % 4;
+            g_menu.help_scroll = 0;
             return;
         }
         if (keycode == 13 || keycode == 27 || keycode == ' ') {
@@ -476,11 +495,7 @@ void menu_handle_key(int keycode)
         bool up = keycode == 1073741906 || keycode == 273 || keycode == 'w' || keycode == 'W';
         bool down = keycode == 1073741905 || keycode == 274 || keycode == 's' || keycode == 'S';
         if (left || right || up || down) {
-            int step = (down || right) ? 15 : -15;
-            int page = g_menu.credits_page + step;
-            if (page < 0) page = 0;
-            if (page > credits_count() - 1) page = credits_count() > 15 ? credits_count() - 15 : 0;
-            g_menu.credits_page = credits_count() > 15 ? page : 0;
+            info_scroll((down || right) ? INFO_ROWS : -INFO_ROWS);
             return;
         }
         if (keycode == 13 || keycode == 27 || keycode == ' ') {
@@ -534,10 +549,13 @@ void menu_handle_mouse(int x, int y, bool pressed)
 {
     if (!g_menu.initialized) return;
     
-    if (pressed && g_menu.item_count == 0 &&
-        ((x >= 246 && x < 394 && y >= 423 && y < 460) ||
-         (x >= 154 && x < 486 && y >= 416 && y < 460))) {
-        menu_set_state(MENU_STATE_MAIN); return;
+    if (g_menu.state == MENU_STATE_HELP || g_menu.state == MENU_STATE_CREDITS) {
+        if (pressed && y >= 340 && y < 377) {
+            if (x >= 246 && x < 394) menu_set_state(MENU_STATE_MAIN);
+            else if (x >= 154 && x < 214) info_scroll(-INFO_ROWS);
+            else if (x >= 426 && x < 486) info_scroll(INFO_ROWS);
+        }
+        return;
     }
     /* Check hover over menu items */
     for (int i = 0; i < g_menu.item_count; i++) {

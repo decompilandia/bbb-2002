@@ -39,6 +39,32 @@ bool artwork_image(int id, int x, int y) {
     return p && artwork_region(id, 0, 0, p->w, p->h, x, y, p->w, p->h);
 }
 
+bool artwork_overlay(int id, int backdrop_id, int x, int y) {
+    Picture *p = load_image(id), *bg = load_image(backdrop_id);
+    if (!p || !bg || p->w != bg->w || p->h != bg->h) return false;
+    for (int yy = 0; yy < p->h; yy++) {
+        int first = p->w, last = -1;
+        for (int xx = 0; xx < p->w; xx++) {
+            unsigned c = p->pixels[yy*p->w+xx], b = bg->pixels[yy*bg->w+xx];
+            /* GRAPH 2/3 backgrounds differ by quantization/dither. Ignore
+             * differences up to 24/255; retain original pixels between the
+             * detected edges of each solid panel row, including its borders. */
+            int dr = abs((int)(c>>11)-(int)(b>>11));
+            int dg = abs((int)((c>>5)&63)-(int)((b>>5)&63));
+            int db = abs((int)(c&31)-(int)(b&31));
+            if (dr > 3 || dg > 6 || db > 3) {
+                if (first == p->w) first = xx;
+                last = xx;
+            }
+        }
+        for (int xx = first; xx <= last; xx++) {
+            uint16_t c = p->pixels[yy*p->w+xx];
+            if (c != 0xf81f) window_set_pixel(x+xx,y+yy,c);
+        }
+    }
+    return true;
+}
+
 static void draw_scaled(Picture *p, int x, int y, int ax, int ay, bool flip, float scale) {
     int w = (int)(p->w*scale), h = (int)(p->h*scale);
     for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) {

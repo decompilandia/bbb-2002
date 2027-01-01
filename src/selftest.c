@@ -1,4 +1,5 @@
 #include "selftest.h"
+#include "bug_selftest.h"
 #include "game.h"
 #include "fsm.h"
 #include "save.h"
@@ -548,6 +549,11 @@ int selftest_run(void) {
     test_assert(relations_get_affinity(5,1)!=affinity && relations_get_affinity(5,2)==other_affinity &&
                 strstr(autonomy_fsm_state(5),"TALKING_")!=NULL,
                 "FSM social presencial altera apenas a relacao escolhida e registra Sim/Nao");
+    /* Isolate the kitchen effect from competing NPC cooks: routes now reach
+     * furniture instead of orbiting its collision footprint indefinitely. */
+    for (int i = 0; i < g->participant_count; i++)
+        if (i != 5 && i != 1) g->participants[i].state = PARTICIPANT_STATE_ELIMINATED;
+    if (simulation_table_food() >= 0) simulation_eat_table(5);
     live[5].hunger=10; autonomy_order(5,0); simulation_update(.1f);
     test_assert(live[5].hunger<=10 && g->participants[5].state==PARTICIPANT_STATE_WALKING,
                 "objeto so recupera necessidades depois da caminhada");
@@ -1350,6 +1356,7 @@ int selftest_run(void) {
         test_assert(audit_run(false) == 0 &&
                     strstr(audit_report(), "13 telas") != NULL,
                     "auditoria: 13 telas sem divergencia de STRINGS/sprites/creditos");
+        bug_selftest_run(test_assert);
         credits_shutdown();
         dat_shutdown();
     }
