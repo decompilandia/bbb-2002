@@ -103,7 +103,7 @@ int font_render_text(const char *text, uint8_t *buffer, int bw, int bh,
 void font_draw_text(const char *text, int x, int y, uint16_t color, int scale) {
     uint8_t buf[WINDOW_WIDTH*FONT_GLYPH_HEIGHT] = {0};
     uint16_t *fb = window_get_framebuffer();
-    if (!fb || scale < 1 || scale > 4) return;
+    if (!text || !fb || scale < 1 || scale > 4) return;
     font_render_text(text, buf, WINDOW_WIDTH, FONT_GLYPH_HEIGHT, 0, 0, 255);
     int len = font_measure_text(text);
     if (len > WINDOW_WIDTH) len = WINDOW_WIDTH;

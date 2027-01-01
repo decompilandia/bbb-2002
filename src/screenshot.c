@@ -102,7 +102,10 @@ bool screenshot_init(const char *directory)
     if (directory != NULL) {
         if (strlen(directory) >= sizeof(screenshot_directory))
             return false;
+        if (!ensure_directory(directory))
+            return false;
         snprintf(screenshot_directory, sizeof(screenshot_directory), "%s", directory);
+        return true;
     }
     return ensure_directory(screenshot_directory);
 }
@@ -130,6 +133,7 @@ bool screenshot_capture_to(const char *directory, int day, int tick)
 {
     char path[1024];
     const char *dir = (directory != NULL) ? directory : screenshot_directory;
+    if (day < 0 || tick < 0) return false;
 
     if (dir != NULL && dir[0] != '\0') {
         if (!ensure_directory(dir))

@@ -21,15 +21,17 @@ int credits_scroll_clamp_offset(int offset, int total_lines) {
 }
 
 int credits_scroll_move_lines(int offset, int delta, int total_lines) {
-    return credits_scroll_clamp_offset(offset + delta, total_lines);
+    long long v = (long long)offset + delta;
+    int m = credits_scroll_max_offset(total_lines);
+    return v < 0 ? 0 : v > m ? m : (int)v;
 }
 
 int credits_scroll_page_up(int offset, int total_lines) {
-    return credits_scroll_clamp_offset(offset - CREDITS_SCROLL_PAGE_LINES, total_lines);
+    return credits_scroll_move_lines(offset, -CREDITS_SCROLL_PAGE_LINES, total_lines);
 }
 
 int credits_scroll_page_down(int offset, int total_lines) {
-    return credits_scroll_clamp_offset(offset + CREDITS_SCROLL_PAGE_LINES, total_lines);
+    return credits_scroll_move_lines(offset, CREDITS_SCROLL_PAGE_LINES, total_lines);
 }
 
 bool credits_scroll_has_prev(int offset) {

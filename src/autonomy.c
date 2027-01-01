@@ -12,6 +12,7 @@
 #include "roster.h"
 #include "pool.h"
 #include "confessional.h"
+#include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -177,7 +178,7 @@ int autonomy_social_chance(int id,int partner,int action) {
     if(chance>95)chance=95;
     return chance;
 }
-const char *autonomy_fsm_state(int id) { return id>=0 && id<16?actors[id].fsm:"DEFAULT"; }
+const char *autonomy_fsm_state(int id) { return id>=0 && id<GAME_MAX_PARTICIPANTS?actors[id].fsm:"DEFAULT"; }
 const char *autonomy_activity_name(int id) {
     if(!valid(id))return "Eliminado do BBB";
     if(walk_is_moving(id))return "Caminhando";
@@ -292,7 +293,7 @@ static void object_effect(int id,Needs *n,float dt) {
     }
 }
 void autonomy_actor_update(int id,Needs *n,float dt) {
-    if(!n||dt<=0||!valid(id))return;
+    if(!n||dt<=0||!isfinite(dt)||!valid(id))return;
     Actor *a=&actors[id]; Participant *p=game_get_participant(id);
     float motivation=n->fun;
     needs_update(n,dt*.18f);

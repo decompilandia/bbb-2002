@@ -46,6 +46,8 @@
 #include "sound.h"
 #include "house_objects.h"
 #include "input.h"
+#include "screenshot.h"
+#include "interf.h"
 #include "window.h"
 #include <limits.h>
 #include <stdio.h>
@@ -1791,6 +1793,24 @@ int selftest_run(void) {
         test_assert(profile_game_for(5, -1) == profile_game_for(5, 0) &&
                     profile_secret_for(5, -1) == profile_secret_for(5, 0),
                     "frente32: profile player negativo nao sai dos slots");
+        test_assert(credits_scroll_move_lines(INT_MAX, 1, 50) == 39 &&
+                    credits_scroll_page_up(INT_MIN, 50) == 0 &&
+                    credits_scroll_page_down(INT_MAX, 50) == 39,
+                    "frente33: credits_scroll sem overflow signed");
+        { int32_t x33 = 9, y33 = 9;
+          input_touch_coords_from_normalized(NAN, INFINITY, 640, 480, &x33, &y33);
+          input_post_event(NULL);
+          test_assert(!input_poll_event(NULL) && !input_is_mouse_down((MouseButton)99) &&
+                      x33 == 0 && y33 == 0,
+                      "frente33: input recusa NULL, botao fora da faixa e toque nao finito"); }
+        test_assert(!screenshot_capture_to(NULL, -1, 0) &&
+                    !screenshot_capture_to(NULL, 0, -1),
+                    "frente33: screenshot recusa dia/tick negativos");
+        { interf_shutdown(); interf_show_menu((MenuID)1);
+          test_assert(!interf_is_menu_visible(),
+                      "frente33: interf sem init nao ativa menu"); }
+        test_assert(autonomy_fsm_state(-1) && autonomy_fsm_state(GAME_MAX_PARTICIPANTS),
+                    "frente33: autonomy fsm fora dos slots nao deref");
     }
 
     /* 18. Cleanup */

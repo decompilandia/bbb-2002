@@ -82,6 +82,7 @@ void input_shutdown(void) {
 void input_touch_coords_from_normalized(float nx, float ny, int width, int height,
                                         int32_t *x, int32_t *y) {
     long px, py;
+    if (!isfinite(nx) || !isfinite(ny)) { if (x) *x = 0; if (y) *y = 0; return; }
     if (width <= 0) width = WINDOW_WIDTH;
     if (height <= 0) height = WINDOW_HEIGHT;
     px = lroundf(nx * (float)width);
@@ -402,6 +403,7 @@ void input_pump_events(void) {
 
 /* Get next event from queue (returns false if queue empty) */
 bool input_poll_event(InputEvent *event) {
+    if (!event) return false;
     if (queue_tail == queue_head) {
         return false;
     }
@@ -417,6 +419,7 @@ bool input_is_key_down(KeyCode key) {
 
 /* Check if mouse button is currently held down */
 bool input_is_mouse_down(MouseButton button) {
+    if ((int)button < 0 || button >= 4) return false;
     return mouse_down[button];
 }
 
@@ -445,6 +448,7 @@ void input_clear_queue(void) {
 
 /* Post synthetic event (for testing) */
 void input_post_event(const InputEvent *event) {
+    if (!event) return;
     push_event(event);
 }
 

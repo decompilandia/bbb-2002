@@ -276,6 +276,7 @@ const char *interf_get_screen_name(ScreenID screen_id)
  */
 void interf_show_menu(MenuID menu_id)
 {
+    if (!g_interface.initialized) return;
     if (menu_id <= MENU_NONE || menu_id >= MENU_COUNT) {
         return;
     }
@@ -366,6 +367,7 @@ void interf_handle_click(int x, int y)
  */
 void interf_transition_to(ScreenID screen_id)
 {
+    if (!g_interface.initialized) return;
     if (screen_id <= SCREEN_NONE || screen_id >= SCREEN_COUNT) {
         return;
     }
