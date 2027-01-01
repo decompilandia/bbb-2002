@@ -28,4 +28,4 @@ com IDs, sprites conferem com índices, comportamento confere com decomp.
 Divergência vira item de correção, não opinião.
 
 ## Inferências abertas (preencher conforme surgirem)
-- (nenhuma registrada ainda — agentes devem registrar aqui)
+- Frente 11 (diário/confessionário): `DIARY_CAPACITY=128` e `DIARY_TEXT_MAX=160` sem constante no DAT/decomp; validação `day>=0` e `hour` em `0..23` (hora derivada do relógio `(tempo/10+6)%24` e STRING 464); gravação de entrada ao concluir ação 413 (STRING 413) e formato texto de `diary_dump`. Não existe prosa de diário no DAT `[STRINGS]` (313 IDs, 0..470) nem tela original de diário.

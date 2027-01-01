@@ -72,3 +72,25 @@ Em `selftest_diary.c`, usar `diary_init()` antes de cada caso e `diary_shutdown(
 - `assert_diary_dump_roundtrip` (inferência): `diary_dump` em arquivo temporário; verificar número de linhas == `diary_count()`.
 
 > Nota: asserts de integração com DAT/UI ficam para frentes específicas; aqui cobre apenas o núcleo `diary.c`. Qualquer texto usado nos testes deve ser placeholder de teste, nunca apresentado como texto original do jogo.
+
+## 5. Execução da frente 11 — evidência e resultado
+
+### Evidência no original
+- **FATO** — `extracted/BBB.DAT`, seção `[STRINGS]`: 313 registros, IDs 0..470. Varredura por `confiss`, `diari`, `diário` não retorna nenhum texto de diário/confessionário.
+- **FATO** — único texto original ligado ao confessionário: ID **413** `"Falar com o Público"`. Ele é a ação do objeto **13363** `Confessionário` em `src/house_objects.c` (`{413}`) e dispara o estado `CONFESS` no FSM (`autonomy.c`, `case 413`).
+- **FATO** — `[TALK]` tem 236 quadros/24 grupos e apenas mapeia grupos de fala; não contém prosa de diário.
+- **FATO** — não há seção `[DIARY]`/`[CONFESSIONAL]` no DAT nem função/constante correspondente no decomp.
+- **INFERÊNCIA registrada em PARIDADE.md** — `DIARY_CAPACITY=128`, `DIARY_TEXT_MAX=160`, validação `day>=0`/`hour in 0..23` (hora derivada de `(tempo/10+6)%24` e STRING 464), gatilho de gravação na ação 413 e formato textual de `diary_dump`.
+
+### Implementado
+- `src/diary.c` / `src/diary.h`: validação de `day`/`hour`, `diary_find_last(participant_id, day)` e comentários de inferência nas constantes.
+- `src/confessional.c` / `src/confessional.h`: seleção apenas do texto original STRING 413 (`confessional_text_for_action`) e registro no diário sem inventar texto (`confessional_record`).
+- `src/autonomy.c`: ao concluir a ação 413 (`CONFESS`), grava entrada no diário com STRING 413, dia, hora do relógio original e humor atual.
+- `src/main.c`: inicializa/encerra o diário no ciclo de módulos.
+- `src/selftest.c`: 13 asserts nomeados cobrindo init, add, validações, clamp, truncamento, contagens, busca, buffer circular, clear, shutdown, dump e integração da ação 413; texto de teste é placeholder.
+
+### Bloqueado por falta de evidência (não inventado)
+- Loader de prosa de confessionário: não existe texto além da STRING 413.
+- Seleção contextual por `mood`/dia: sem tabela original; só há a ação 413.
+- UI/tela do diário: sem título/layout/textos originais; nenhuma tela nova foi criada, portanto não há screenshot novo desta frente.
+- Persistência em binário/save original: sem bloco de diário no decomp; mantido apenas `diary_dump` texto.
