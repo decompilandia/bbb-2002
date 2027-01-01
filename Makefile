@@ -1,6 +1,9 @@
 CC ?= gcc
 CFLAGS ?= -O2 -Wall -Wextra -std=gnu99 -Isrc
 SOURCES = $(wildcard src/*.c)
+ifeq ($(WINDOW),1)
+SOURCES := $(filter-out src/sdl_stub.c,$(SOURCES))
+endif
 TARGET = bbb
 
 # SDL2 real se disponivel; senao stub headless
