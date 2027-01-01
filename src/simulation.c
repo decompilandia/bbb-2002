@@ -14,6 +14,7 @@
 #include "menu.h"
 #include "roster.h"
 #include "publicvote.h"
+#include "profile.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -31,6 +32,7 @@ static struct {
     char message[180];
 } sim;
 static bool initialized;
+static float day_scale = 1.0f; /* 4 min default day (daycycle DAY_SECONDS 240). */
 static void report(const char *fmt, ...) {
     char msg[256]; va_list ap; va_start(ap, fmt);
     vsnprintf(msg, sizeof msg, fmt, ap); va_end(ap);
@@ -186,7 +188,7 @@ void simulation_update(float dt) {
     while(dt>.00001f && sim.screen==SIM_HOUSE && game_get_alive_count()>1) {
         float step=dt>.1f ? .1f : dt; dt-=step;
         int day=g->current_day;
-        fsm_update(step); walk_update(step); daycycle_update(step);
+        fsm_update(step); walk_update(step); daycycle_update(step * day_scale);
         if(g->current_day!=day) {
             report("Dia %d - semana %d",g->current_day,sim.week);
             /* Recent conduct fades, in accordance with help strings 367/368. */
@@ -224,7 +226,7 @@ void simulation_dismiss(void) {
     switch(sim.screen) {
     case SIM_SELECT:
         sim.player=sim.selected; game_get_state()->active_participant_id=sim.player;
-        notice(SIM_PROFILE,81); break;
+        notice(SIM_PROFILE, profile_prompt_id(profile_game_for(sim.seed, sim.player))); break;
     case SIM_PROFILE:
         if(sim.stage!=1) return;
         assign_balls(); sim.screen=SIM_HOUSE; house_view_follow(); report("Voce entrou na casa: %s",game_get_state()->participants[sim.player].name); break;
@@ -269,6 +271,14 @@ SimulationScreen simulation_screen(void) { return sim.screen; }
 const char *simulation_message(void) { return sim.message; }
 Needs *simulation_needs(void) { return sim.needs; }
 int simulation_stage(void) { return sim.stage; }
+int simulation_profile_game(void) { return profile_game_for(sim.seed, sim.player); }
+int simulation_profile_secret(void) { return profile_secret_for(sim.seed, sim.player); }
+void simulation_set_day_minutes(int minutes) {
+    if (minutes < 1) minutes = 1;
+    if (minutes > 10) minutes = 10;
+    day_scale = 4.0f / (float)minutes;
+}
+int simulation_day_minutes(void) { return (int)(4.0f / day_scale + 0.5f); }
 int simulation_selected(void) { return sim.selected; }
 int simulation_player(void) { return sim.player; }
 bool simulation_watching(void) { return sim.watching; }
