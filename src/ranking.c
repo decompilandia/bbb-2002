@@ -117,7 +117,7 @@ int ranking_get_position(int participant_id) {
     size_t i;
     size_t reverse_index;
 
-    if (participant_id < 0) {
+    if (participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS) {
         return -1;
     }
     if (winner_id == participant_id) {
@@ -138,7 +138,7 @@ int ranking_get_position(int participant_id) {
 int ranking_elimination_day(int participant_id) {
     size_t i;
 
-    if (participant_id < 0) {
+    if (participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS) {
         return -1;
     }
     for (i = 0; i < elimination_count; ++i) {

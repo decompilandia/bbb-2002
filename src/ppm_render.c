@@ -45,7 +45,8 @@ bool ppm_render_frame(const char *path, int width, int height)
     
     g_last_size = 0; /* falha nao deixa estado da renderizacao anterior */
     g_last_path[0] = '\0';
-    if (!path || width <= 0 || height <= 0) {
+    /* Frente 35: dimensao gigante estourava x*255 e gerava loop sem fim. */
+    if (!path || width <= 0 || height <= 0 || width > 8192 || height > 8192) {
         return false;
     }
     

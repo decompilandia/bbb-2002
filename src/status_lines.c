@@ -7,6 +7,9 @@
 
 static int clamp100(float v) {
     if (!isfinite(v)) return 0;
+    /* Frente 35: cast de float finito gigante para int era UB. */
+    if (v <= 0.0f) return 0;
+    if (v >= 100.0f) return 100;
     int n = (int)(v + 0.5f);
     return n < 0 ? 0 : (n > 100 ? 100 : n);
 }

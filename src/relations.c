@@ -60,6 +60,9 @@ void relations_set_affinity(int a, int b, int value) {
 
 void relations_add_affinity(int a, int b, int delta) {
     if (!relations_valid_id(a) || !relations_valid_id(b) || a == b) return;
+    /* Frente 35: delta extremo estourava int antes do clamp. */
+    delta = relations_clamp(delta, RELATIONS_MIN_AFFINITY - RELATIONS_MAX_AFFINITY,
+                            RELATIONS_MAX_AFFINITY - RELATIONS_MIN_AFFINITY);
     int value = g_relations.affinity[a][b] + delta;
     g_relations.affinity[a][b] =
         (int8_t)relations_clamp(value, RELATIONS_MIN_AFFINITY, RELATIONS_MAX_AFFINITY);

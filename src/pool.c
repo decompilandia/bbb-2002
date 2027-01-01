@@ -50,9 +50,10 @@ bool pool_swim_update(SwimState *state, const PoolArea *area,
         needs->hygiene += POOL_HYGIENE_GAIN_PER_SEC * dt;
         needs->fun += POOL_FUN_GAIN_PER_SEC * dt;
 
-        if (needs->hygiene < 0.0f) needs->hygiene = 0.0f;
+        /* Frente 35: !(v>=0) tambem captura NaN, que o clamp antigo mantinha. */
+        if (!(needs->hygiene >= 0.0f)) needs->hygiene = 0.0f;
         if (needs->hygiene > 100.0f) needs->hygiene = 100.0f;
-        if (needs->fun < 0.0f) needs->fun = 0.0f;
+        if (!(needs->fun >= 0.0f)) needs->fun = 0.0f;
         if (needs->fun > 100.0f) needs->fun = 100.0f;
     }
 

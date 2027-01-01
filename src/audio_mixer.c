@@ -4,6 +4,7 @@
 
 void audio_mixer_init(AudioMixer *mix, const AudioBank *sound, const AudioBank *music)
 {
+    if (!mix) return; /* Frente 35: NULL dereferenciava no memset. */
     memset(mix, 0, sizeof *mix);
     mix->sound = sound;
     mix->music = music;
@@ -30,12 +31,13 @@ bool audio_mixer_effect(AudioMixer *mix, unsigned id)
     /* 00435570: instance cap, exclusion group, 12 ms duplicate suppression,
      * active-voice limit and lower-priority/oldest replacement. Times in the
      * bank are 100 ns ticks (0042b660); use the PCM clock in the SDL mixer. */
-    for (uint32_t i = 0; i < mix->sound->voices; ++i) {
+    for (uint32_t i = 0; i < mix->sound->voices && i < AUDIO_BANK_MAX; ++i) {
         AudioVoice *voice = &mix->voices[i];
         if (!voice->active) {
             if (slot < 0) slot = (int)i;
             continue;
         }
+        if (voice->id >= mix->sound->count) { voice->active = false; if (slot < 0) slot = (int)i; continue; }
         ++active;
         const AudioClip *other = &mix->sound->clips[voice->id];
         if (clip->group && clip->group == other->group) return false;
@@ -65,6 +67,7 @@ static int sample(const AudioBank *bank, const AudioClip *clip, uint32_t pos)
 
 void audio_mixer_render(AudioMixer *mix, uint8_t *output, size_t bytes)
 {
+    if (!output) return; /* Frente 35: NULL dereferenciava no memset. */
     memset(output, 0, bytes);
     if (!mix || !mix->enabled) return;
     int master = mix->volume < 0 ? 0 : mix->volume > 128 ? 128 : mix->volume;
@@ -76,21 +79,29 @@ void audio_mixer_render(AudioMixer *mix, uint8_t *output, size_t bytes)
         ++mix->frames;
         int64_t music = 0;
         int effects = 0;
-        if (mix->music && mix->music->count) {
+        if (mix->music && mix->music->count && mix->music->bytes) {
+            /* Frente 35: track/pos fora do banco lia fora dos clips/PCM. */
+            if (mix->track >= mix->music->count) { mix->track = 0; mix->music_pos = 0; }
             const AudioClip *clip = &mix->music->clips[mix->track];
-            music = (int64_t)sample(mix->music, clip, mix->music_pos) * music_gain;
-            mix->music_pos += 2;
-            if (mix->music_pos == clip->size) {
+            if (mix->music_pos + 2 > clip->size) mix->music_pos = 0;
+            if (clip->size >= 2) {
+                music = (int64_t)sample(mix->music, clip, mix->music_pos) * music_gain;
+                mix->music_pos += 2;
+            }
+            if (mix->music_pos >= clip->size) {
                 mix->music_pos = 0;
                 /* 00403b60 returns (next_track == 0); the two original
                  * tracks alternate, starting with track 0 (0040f5b0). */
                 mix->track = mix->track == 0 && mix->music->count > 1 ? 1 : 0;
             }
         }
-        if (mix->sound) for (uint32_t i = 0; i < mix->sound->voices; ++i) {
+        if (mix->sound && mix->sound->bytes) for (uint32_t i = 0;
+                i < mix->sound->voices && i < AUDIO_BANK_MAX; ++i) {
             AudioVoice *voice = &mix->voices[i];
             if (!voice->active) continue;
+            if (voice->id >= mix->sound->count) { voice->active = false; continue; }
             const AudioClip *clip = &mix->sound->clips[voice->id];
+            if (clip->size < 2 || voice->pos + 2 > clip->size) { voice->pos = 0; voice->active = false; continue; }
             effects += sample(mix->sound, clip, voice->pos);
             voice->pos += 2;
             if (voice->pos == clip->size) {

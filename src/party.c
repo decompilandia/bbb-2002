@@ -123,7 +123,8 @@ int party_guest_count(void) {
 }
 
 bool party_has_guest(int participant_id) {
-    if (!s_initialized || !s_active || participant_id < 0) {
+    if (!s_initialized || !s_active || participant_id < 0 ||
+        participant_id >= GAME_MAX_PARTICIPANTS) {
         return false;
     }
     for (int i = 0; i < s_guest_count; ++i) {
@@ -138,7 +139,7 @@ float party_fun_bonus(int participant_id) {
     if (!s_initialized || !s_active) {
         return 0.0f;
     }
-    if (participant_id < 0) {
+    if (participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS) {
         return 0.0f;
     }
     for (int i = 0; i < s_guest_count; ++i) {

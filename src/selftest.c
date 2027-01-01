@@ -41,6 +41,7 @@
 #include "audio_events.h"
 #include "paredao_screen.h"
 #include "ppm_render.h"
+#include "audio_mixer.h"
 #include "house_objects.h"
 #include "house_input.h"
 #include "sound.h"
@@ -1822,6 +1823,39 @@ int selftest_run(void) {
         { fsm_shutdown(); fsm_run_simulation(-5);
           test_assert(fsm_get_character_state(0) >= -1,
                       "frente34: fsm ticks negativo nao inicializa modulo"); }
+        { relations_reset(); relations_set_affinity(0, 1, 0);
+          relations_add_affinity(0, 1, INT_MAX);
+          int hi35 = relations_get_affinity(0, 1);
+          relations_add_affinity(0, 1, INT_MIN);
+          test_assert(hi35 == RELATIONS_MAX_AFFINITY &&
+                      relations_get_affinity(0, 1) == RELATIONS_MIN_AFFINITY,
+                      "frente35: relations delta extremo nao estoura int");
+          relations_reset(); }
+        { StatusLines sl35; Needs nd35; needs_init(&nd35);
+          nd35.acceptance = 1e30f; nd35.fun = -1e30f;
+          status_lines_format(&sl35, &nd35, 0);
+          test_assert(strstr(sl35.line[0], "100") != NULL &&
+                      strstr(sl35.line[1], ": 0") != NULL,
+                      "frente35: status_lines float gigante nao vira cast UB"); }
+        test_assert(!ppm_render_frame("/tmp/bbb-f35.ppm", INT_MAX, 4) &&
+                    !ppm_render_frame("/tmp/bbb-f35.ppm", 4, INT_MAX),
+                    "frente35: ppm_render recusa dimensao gigante");
+        test_assert(!party_has_guest(GAME_MAX_PARTICIPANTS) &&
+                    party_fun_bonus(GAME_MAX_PARTICIPANTS) == 0.0f &&
+                    ranking_get_position(GAME_MAX_PARTICIPANTS) == -1 &&
+                    ranking_elimination_day(GAME_MAX_PARTICIPANTS) == -1,
+                    "frente35: party/ranking recusam id fora dos slots");
+        { static uint8_t pcm35[4] = {0, 0, 0, 0};
+          AudioBank bank35; memset(&bank35, 0, sizeof bank35);
+          bank35.bytes = pcm35; bank35.count = 1; bank35.clips[0].size = 2;
+          AudioMixer mix35; audio_mixer_init(&mix35, NULL, &bank35);
+          mix35.track = 99; mix35.music_pos = 9999;
+          uint8_t out35[4] = {1, 1, 1, 1};
+          audio_mixer_init(NULL, NULL, NULL);
+          audio_mixer_render(NULL, NULL, 0);
+          audio_mixer_render(&mix35, out35, sizeof out35);
+          test_assert(mix35.track < bank35.count,
+                      "frente35: audio_mixer recusa NULL e track fora do banco"); }
     }
 
     /* 18. Cleanup */
