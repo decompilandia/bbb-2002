@@ -1,4 +1,5 @@
 #include "angel.h"
+#include "game.h"
 
 static int s_holder = -1;
 static int s_day = -1;
@@ -40,7 +41,8 @@ void angel_clear(void)
 
 bool angel_grant(int participant_id, int day)
 {
-    if (!s_initialized || participant_id < 0) {
+    if (!s_initialized || participant_id < 0 ||
+        participant_id >= GAME_MAX_PARTICIPANTS || day < 0) {
         return false;
     }
     s_holder = participant_id;
@@ -67,7 +69,7 @@ int angel_get_day(void)
 
 bool angel_has_immunity(int participant_id)
 {
-    if (!s_initialized || participant_id < 0) {
+    if (!s_initialized || participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS) {
         return false;
     }
     return (s_holder == participant_id) && !s_used;
@@ -75,7 +77,7 @@ bool angel_has_immunity(int participant_id)
 
 bool angel_use_immunity(int participant_id)
 {
-    if (!s_initialized || participant_id < 0) {
+    if (!s_initialized || participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS) {
         return false;
     }
     if (s_holder != participant_id || s_used) {

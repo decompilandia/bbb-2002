@@ -1,4 +1,5 @@
 #include "bigfone.h"
+#include "game.h"
 
 /* Analise fidelidade-bigfone: nenhuma string de Big Fone no original.
  * As mensagens antigas eram invencao e foram removidas pela frente 3. */
@@ -41,7 +42,7 @@ bool bigfone_ring(int day, int hour, int message_id)
     if (g_ringing) {
         return false;
     }
-    if (message_id < 0) {
+    if (message_id < 0 || day < 0 || hour < 0 || hour > 23) {
         return false;
     }
 
@@ -62,7 +63,8 @@ int bigfone_answer(int participant_id)
 {
     int message_id;
 
-    if (!g_ringing || participant_id < 0) {
+    if (!g_ringing || participant_id < 0 ||
+        participant_id >= GAME_MAX_PARTICIPANTS) {
         return -1;
     }
 

@@ -1566,6 +1566,33 @@ int selftest_run(void) {
                     "frente22: eventlog recusa dia/hora/mensagem invalidos");
     }
 
+    /* Frente 23: anjo/bigfone recusam id fora dos slots e dia/hora
+     * invalidos; needs ignora dt/quantidade invalidos e NULL. */
+    {
+        angel_init(); angel_clear();
+        test_assert(!angel_grant(GAME_MAX_PARTICIPANTS, 1) &&
+                    !angel_grant(999, 1) && !angel_grant(3, -1) &&
+                    angel_get_holder() == -1 && angel_grant(3, 1) &&
+                    !angel_has_immunity(999) && !angel_use_immunity(999) &&
+                    angel_has_immunity(3),
+                    "frente23: anjo recusa id fora dos slots/dia invalido");
+        angel_shutdown();
+        bigfone_init();
+        test_assert(!bigfone_ring(-1, 12, 0) && !bigfone_ring(1, 24, 0) &&
+                    !bigfone_ring(1, -1, 0) && bigfone_ring(1, 12, 0) &&
+                    bigfone_answer(999) == -1 && bigfone_is_ringing() &&
+                    bigfone_answer(2) == 0,
+                    "frente23: bigfone recusa dia/hora/id invalidos");
+        bigfone_shutdown();
+        Needs nd; needs_init(&nd);
+        float h0 = nd.hunger;
+        needs_update(&nd, -10.0f); needs_apply_eat(&nd, -50.0f);
+        needs_update(NULL, 1.0f); needs_apply_sleep(NULL, 1.0f);
+        test_assert(nd.hunger == h0 && needs_get_urgent(NULL) == -1 &&
+                    !needs_has_critical(NULL),
+                    "frente23: needs ignora dt/quantidade invalidos e NULL");
+    }
+
     /* 18. Cleanup */
     fsm_shutdown();
     game_shutdown();

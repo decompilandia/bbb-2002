@@ -1,0 +1,114 @@
+[
+ {
+  "provider": "nemotron",
+  "slug": "audio-mixer-limites",
+  "seconds": 49.4,
+  "chars": 12056,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "save-roundtrip",
+  "seconds": 40.7,
+  "chars": 14539,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "needs-decay",
+  "seconds": 24.1,
+  "chars": 6583,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "relations-limites",
+  "seconds": 31.9,
+  "chars": 9455,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "graph-dat-bounds",
+  "seconds": 50.1,
+  "chars": 13916,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "participant-anim-frames",
+  "seconds": 40.1,
+  "chars": 9042,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "iso-camera-limites",
+  "seconds": 32.9,
+  "chars": 8155,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "simulation-tick",
+  "seconds": 43.8,
+  "chars": 7263,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "bigfone-validacao",
+  "seconds": 102.4,
+  "chars": 8245,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "angel-validacao",
+  "seconds": 77.8,
+  "chars": 5731,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "credits-scroll-limites",
+  "seconds": 59.8,
+  "chars": 6350,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "scene-transicoes",
+  "seconds": 67.9,
+  "chars": 7335,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "input-coordenadas",
+  "seconds": 89.9,
+  "chars": 20633,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "font-glyph-bounds",
+  "seconds": 70.2,
+  "chars": 7060,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "artwork-indices",
+  "seconds": 68.0,
+  "chars": 6381,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "audio-events-validacao",
+  "seconds": 50.8,
+  "chars": 3855,
+  "error": null
+ }
+]
