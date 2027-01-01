@@ -28,7 +28,11 @@ static void start(int id, int activity, int partner, bool manual) {
     a->manual = manual;
     a->activity = activity; a->partner = partner; a->moving = true;
     a->timer = 0; a->social_timer = 0;
-    walk_order(id, r->x+28+(id%4)*29, activity == 4 ? r->y+85+(id/4)*15 : r->y+r->h-22-(id/4)*17);
+    if (activity == 4) {
+        /* The real pool has two lobes. Keep targets inside the original water. */
+        walk_order(id, (id < 6 ? 382 : 425)+(id%3)*10,
+                       (id < 6 ? 212 : 258)+(id/3%2)*8);
+    } else walk_order(id, r->x+r->w*(1+id%4)/5, r->y+r->h*(1+id/4)/4);
 }
 static void order_activity(int id, int activity, bool manual) {
     if (id < 0 || id >= GAME_MAX_PARTICIPANTS || activity < 0 || activity > 4 || !game_is_participant_active(id)) return;

@@ -30,6 +30,9 @@ muda a seleção; clicar no chão dá uma ordem de caminhada e mantém a seleç�
 | B / Banho | Ir ao banheiro e recuperar higiene |
 | T / Papo | Encontrar outro participante na sala e conversar |
 | A / Pisc. | Ir à piscina e recuperar diversão |
+| M | Alternar planta completa e câmera seguindo o participante |
+| Tab | Selecionar e acompanhar o próximo participante ativo |
+| Setas | Deslocar a câmera na visão de detalhe; selecionar alguém retoma o acompanhamento |
 | R | Abrir/fechar todas as relações do selecionado; mostra alianças |
 | Espaço | Pausar/retomar relógio, deslocamentos e necessidades |
 | + / - | Velocidades até 64×; 1 dia = 240 s em 1× |
@@ -68,10 +71,13 @@ As imagens foram abertas e inspecionadas. O teste percorre as 11 eliminações,
 testa seleção/mouse, ordens, pausa, velocidade e reinício. Este ambiente bloqueia
 os sockets do Xvfb, portanto não foi possível conferir a janela num desktop X11.
 
-Detalhes em [JANELA-JOGAVEL.md](JANELA-JOGAVEL.md). O jardim e os personagens
-originais foram preservados; cômodos interiores e água da piscina jogável foram
-desenhados por código. O deslocamento segue alvos em coordenadas da tela e
-separa personagens próximos; não tem navegação com colisão de móveis/paredes.
+Detalhes em [JANELA-JOGAVEL.md](JANELA-JOGAVEL.md) e
+[INTEGRACAO-VISUAL.md](INTEGRACAO-VISUAL.md), com antes/depois.
+A casa inteira usa os tiles originais de TERRAIN/MAPS e móveis de GRAPH,
+sem pisos ou piscina artificiais sobre o cenário. A câmera, os sprites,
+as sombras e o mouse compartilham a mesma projeção; M permite localizar os
+oito ambientes na planta. O deslocamento separa personagens próximos,
+mas ainda não tem navegação com colisão de móveis/paredes.
 A renderização das atividades usa as poses existentes e a descrição no HUD.
 O áudio continua parcial e não é requisito para a simulação.
 
@@ -96,7 +102,7 @@ A [folha de contato](docs/visual/graph-48.png) permite conferir cada imagem.
 | 01 | 640×480 | Mesmo fundo; painel largo com dois botões inferiores | Confirmação de saída |
 | 02 | 640×480 | Mosaico dos logos BBB, sem painel central | Fundo das telas de evento |
 | 03 | 640×480 | Painel largo com um botão inferior | Ajuda e Créditos, com botão Voltar |
-| 04 | 640×480 | Jardim: piso, grama, bancos, espreguiçadeira e piscina | Jardim, sob os interiores desenhados por código |
+| 04 | 640×480 | Jardim: piso, grama, bancos, espreguiçadeira e piscina | Referência do jardim; a cena jogável usa a casa contínua de TERRAIN/MAPS |
 | 05 | 116×45 | Três estados de contornos/campos retangulares | Não usado |
 | 06 | 80×80 | Ícone quadrado de interrogação | Não usado |
 | 07 | 80×16 | Atlas de cinco ícones: coroa, muro, corações e símbolo circular | Não usado |
@@ -158,11 +164,19 @@ vertical, deslocamento horizontal em bytes, tamanho e índices de cor;
   A primeira fonte referencia GRAPH 11146–11369: 224 glifos de 9×11.
   A versão usa esses glifos com cobertura antialias e suporta textos UTF-8
   latinos. Espaço avança sem desenhar, como no executável original.
-- Os demais registros incluem ícones, outras fontes e objetos/cenário;
-  todos foram decodificados pelo teste, mas não foram todos catalogados
-  individualmente nesta tarefa, cujo inventário pedido é das 48 superfícies.
+- GRAPH 13164–13319 contém 156 peças de paredes; 13320–13367 contém
+  móveis, camas, sofás, mesa, academia e poltrona do confessionário.
+  A [folha de móveis](docs/visual/graph-mobiliario.png) identifica cada ID.
+  O fundo contínuo usa 2.330 tiles 48×24 de TERRAIN, com 28 paletas,
+  montados na ordem original de MAPS 56×80. Não há telas completas
+  separadas de cada cômodo entre as 48 superfícies.
+  Veja a [casa original](docs/visual/casa-original.png) e o mapeamento
+  dos oito ambientes em [INTEGRACAO-VISUAL.md](INTEGRACAO-VISUAL.md).
+  Todos os 13.416 sprites são decodificados no teste visual.
 
 Reprodução da inspeção: `python3 tools/extract_graph.py` extrai as 48
 superfícies para `extracted/sprites/graph-N.ppm` (e a tela GRAPH_LOAD).
+`python3 tools/inspect-house.py` extrai também a casa contínua e o catálogo
+de móveis (requer Pillow apenas para essa inspeção).
 Para converter uma captura, opcionalmente use Pillow:
 `python3 -c 'from PIL import Image; Image.open("casa.ppm").save("casa.png")'`.

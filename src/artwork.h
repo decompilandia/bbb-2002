@@ -6,6 +6,8 @@ bool artwork_image(int id, int x, int y);
 bool artwork_region(int id, int sx, int sy, int sw, int sh,
                     int x, int y, int w, int h);
 void artwork_actor(int participant_index, int frame, int x, int y, bool flip);
+void artwork_actor_scaled(int participant_index, int frame, int x, int y, bool flip, float scale);
+void artwork_prop(int sprite, int x, int y, float scale);
 void artwork_portrait(int participant_index, int x, int y, int w, int h);
 void artwork_shutdown(void);
 #endif

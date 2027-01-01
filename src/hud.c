@@ -9,6 +9,7 @@
 #include "relations.h"
 #include "autonomy.h"
 #include "rooms.h"
+#include "house_view.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -65,7 +66,7 @@ void hud_render(int selected) {
     font_draw_text(name, 441, 20, 0xff6a, 1);
     snprintf(text, sizeof text, gs->paused ? "PAUSADO" : "%dx  +/-", speed);
     font_draw_text(text, 320, 8, 0xff6a, 1);
-    font_draw_text("ESPACO: pausa | R: relacoes", 285, 24, 0xbdf7, 1);
+    font_draw_text(house_view_overview() ? "M: voltar | clique: selecionar" : "M: casa | TAB: pessoa | setas", 274, 24, 0xbdf7, 1);
 
     artwork_region(27, 0, 0, 640, 128, 0, 368, 640, 112);
     window_draw_rect(115, 375, 196, 100, 0x0868);

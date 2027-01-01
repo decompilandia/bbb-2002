@@ -71,9 +71,9 @@ void game_start_new(void)
     game_init();
     g_game.active_participant_id = 0;
     static const int spawn[12][2] = {
-        {130,205},{225,165},{460,190},{570,225},
-        {80,300},{200,280},{320,245},{440,275},
-        {555,330},{230,350},{365,350},{470,350}
+        {267,145},{230,115},{345,134},{295,168},
+        {165,115},{243,79},{200,103},{316,182},
+        {372,203},{435,240},{200,205},{280,151}
     };
     for (int i = 0; i < 12; i++) {
         int id = game_add_participant(names[i]);
@@ -181,9 +181,9 @@ int game_add_participant(const char *name)
     strncpy(p->name, name, sizeof(p->name) - 1);
     p->name[sizeof(p->name) - 1] = '\0';
     p->state = PARTICIPANT_STATE_ALIVE;
-    p->room_id = 0;
-    p->x = 100 + (p->id % 4) * 120;
-    p->y = 120 + (p->id / 4) * 110;
+    p->room_id = 1; /* Sala, on the original house floor. */
+    p->x = 244 + (p->id % 4) * 18;
+    p->y = 135 + (p->id / 4) * 17;
     p->flags = 0;
     p->days_in_game = 0;
     p->votes_received = 0;

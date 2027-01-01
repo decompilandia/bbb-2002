@@ -6,6 +6,7 @@
 
 typedef struct { uint16_t *pixels, w, h; } Picture;
 static Picture raw[48], actors[12][72];
+static Picture props[96]; /* Original furniture, GRAPH 13320..13415. */
 /* Participant roster -> original art order (six men, then six women). */
 static const int art_order[12] = {0,6,1,2,3,7,8,9,4,5,10,11};
 
@@ -38,17 +39,31 @@ bool artwork_image(int id, int x, int y) {
     return p && artwork_region(id, 0, 0, p->w, p->h, x, y, p->w, p->h);
 }
 
-void artwork_actor(int index, int frame, int x, int y, bool flip) {
+static void draw_scaled(Picture *p, int x, int y, int ax, int ay, bool flip, float scale) {
+    int w = (int)(p->w*scale), h = (int)(p->h*scale);
+    for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) {
+        int sx = xx*p->w/w, sy = yy*p->h/h;
+        uint16_t c = p->pixels[sy*p->w+(flip ? p->w-1-sx : sx)];
+        if (c != 0xf81f) window_set_pixel(x-(int)(ax*scale)+xx, y-(int)(ay*scale)+yy, c);
+    }
+}
+
+void artwork_actor_scaled(int index, int frame, int x, int y, bool flip, float scale) {
     if (index < 0 || index >= 12 || frame < 0 || frame >= 72) return;
     Picture *p = &actors[art_order[index]][frame];
     if (!p->pixels) p->pixels = dat_graph_load_packed(art_order[index]*909+frame, &p->w, &p->h);
     if (!p->pixels) return;
     /* The original 100x120 canvas has its ground anchor at (50,108). */
-    for (int yy = 0; yy < p->h; yy++)
-        for (int xx = 0; xx < p->w; xx++) {
-            uint16_t c = p->pixels[yy*p->w+(flip ? p->w-1-xx : xx)];
-            if (c != 0xf81f) window_set_pixel(x-50+xx, y-108+yy, c);
-        }
+    draw_scaled(p, x, y, 50, 108, flip, scale);
+}
+void artwork_actor(int index, int frame, int x, int y, bool flip) {
+    artwork_actor_scaled(index, frame, x, y, flip, 1.f);
+}
+void artwork_prop(int sprite, int x, int y, float scale) {
+    if (sprite < 13320 || sprite > 13415) return;
+    Picture *p = &props[sprite-13320];
+    if (!p->pixels) p->pixels = dat_graph_load_packed(sprite, &p->w, &p->h);
+    if (p->pixels) draw_scaled(p, x, y, p->w/2, p->h-12, false, scale);
 }
 
 void artwork_portrait(int index, int x, int y, int w, int h) {
@@ -59,7 +74,9 @@ void artwork_portrait(int index, int x, int y, int w, int h) {
 
 void artwork_shutdown(void) {
     for (int i = 0; i < 48; i++) free(raw[i].pixels);
+    for (int i = 0; i < 96; i++) free(props[i].pixels);
     for (int i = 0; i < 12; i++)
         for (int j = 0; j < 72; j++) free(actors[i][j].pixels);
     memset(raw, 0, sizeof raw); memset(actors, 0, sizeof actors);
+    memset(props, 0, sizeof props);
 }

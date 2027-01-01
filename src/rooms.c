@@ -1,15 +1,16 @@
 #include "rooms.h"
 
-/* Screen-space rooms used by rendering, click orders and actor destinations. */
+/* Invisible activity bounds on the original MAPS house, at 1/4 map size.
+ * These bounds are never painted over the scenery. */
 static const RoomInfo s_rooms[ROOM_COUNT] = {
-    { ROOM_QUARTO, "Quarto", 6, 44, 151, 133, 4 },
-    { ROOM_SALA, "Sala", 165, 44, 151, 133, 6 },
-    { ROOM_COZINHA, "Cozinha", 324, 44, 151, 133, 4 },
-    { ROOM_JARDIM, "Jardim", 6, 185, 151, 175, 8 },
-    { ROOM_PISCINA, "Piscina", 483, 185, 151, 175, 6 },
-    { ROOM_ACADEMIA, "Academia", 165, 185, 151, 175, 4 },
-    { ROOM_BANHO, "Banheiro", 483, 44, 151, 133, 2 },
-    { ROOM_CONFESSIONARIO, "Confessionario", 324, 185, 151, 175, 1 }
+    { ROOM_QUARTO, "Quarto", 110, 95, 120, 42, 4 },
+    { ROOM_SALA, "Sala", 235, 128, 95, 48, 6 },
+    { ROOM_COZINHA, "Cozinha", 330, 106, 64, 42, 4 },
+    { ROOM_JARDIM, "Jardim", 160, 315, 160, 65, 8 },
+    { ROOM_PISCINA, "Piscina", 375, 205, 115, 85, 6 },
+    { ROOM_ACADEMIA, "Academia", 125, 180, 75, 42, 4 },
+    { ROOM_BANHO, "Banheiro", 214, 58, 56, 37, 2 },
+    { ROOM_CONFESSIONARIO, "Confessionario", 34, 337, 60, 34, 1 }
 };
 
 int rooms_count(void) {

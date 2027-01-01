@@ -34,6 +34,7 @@
 #include "needs.h"
 #include "ppm_render.h"
 #include "house_render.h"
+#include "house_view.h"
 #include "house_input.h"
 #include "hud.h"
 #include "selftest.h"
@@ -317,7 +318,10 @@ static bool init_systems(const char *dat_path)
     printf("[INIT] Game system initialized\n");
     modules_init();
     window_init();
-    house_render_init();
+    if (!house_render_init()) {
+        fprintf(stderr, "Falha ao carregar o cenario original TERRAIN/MAPS\n");
+        return false;
+    }
     font_init(); font_load();
     g_window_mode = true;
 
@@ -449,6 +453,19 @@ static void handle_event(const SDL_Event *event)
             log_event("Velocidade %dx", g_config.game_speed);
             break;
         case 'r': hud_toggle_relations(); break;
+        case 'm': house_view_toggle(); break;
+        case 1073741904: house_view_pan(-1,0); break;
+        case 1073741903: house_view_pan(1,0); break;
+        case 1073741906: house_view_pan(0,-1); break;
+        case 1073741905: house_view_pan(0,1); break;
+        case 9: {
+            GameState *g = game_get_state();
+            for (int k = 1; k <= g->participant_count; k++) {
+                int id = (g->active_participant_id+k)%g->participant_count;
+                if (game_is_participant_active(id)) { g->active_participant_id = id; break; }
+            }
+            house_input_init(); house_view_follow(); break;
+        }
         case 'c': case 'd': case 'b': case 't': case 'a': {
             int id = game_get_state()->active_participant_id;
             int key = event->key.keysym.sym;
@@ -508,12 +525,11 @@ static void handle_event(const SDL_Event *event)
             Participant *clicked = house_input_at(mx, my);
             if (clicked) house_input_click(mx, my);
             else {
-                if (mx < 24) mx = 24;
-                if (mx > 616) mx = 616;
-                if (my < 130) my = 130;
-                if (my > 350) my = 350;
-                autonomy_walk(g->active_participant_id, mx, my);
-                log_event("%s vai para (%d,%d)", g->participants[g->active_participant_id].name, mx, my);
+                int x, y;
+                if (house_view_unproject(mx,my,&x,&y)) {
+                    autonomy_walk(g->active_participant_id, x, y);
+                    log_event("%s vai para (%d,%d)", g->participants[g->active_participant_id].name, x, y);
+                }
             }
 
         }

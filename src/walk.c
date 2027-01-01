@@ -4,10 +4,10 @@
 #include <math.h>
 #include <string.h>
 
-#define WALK_SPEED   120.0f
+#define WALK_SPEED   65.0f
 #define WALK_ARRIVE  1.0f
-#define WALK_SEP     16.0f
-#define WALK_MAX_X   639.0f
+#define WALK_SEP     9.0f
+#define WALK_MAX_X   671.0f
 #define WALK_MAX_Y   479.0f
 
 typedef struct {

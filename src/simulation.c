@@ -10,6 +10,7 @@
 #include "eventlog.h"
 #include "audio_events.h"
 #include "house_input.h"
+#include "house_view.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -141,7 +142,7 @@ void simulation_init(unsigned seed) {
     }
     daycycle_init(); daycycle_register_callback(scheduled, NULL);
     walk_reset(); autonomy_reset(); fsm_init(); fsm_bind_needs(sim.needs);
-    house_input_init(); initialized = true;
+    house_input_init(); house_view_follow(); initialized = true;
     report("Casa aberta! C/D/B/T: comer, dormir, banho, conversar. +/-: velocidade");
 }
 void simulation_shutdown(void) { initialized = false; fsm_bind_needs(NULL); }
