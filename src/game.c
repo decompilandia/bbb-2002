@@ -172,7 +172,7 @@ void game_advance_day(void)
  */
 int game_add_participant(const char *name)
 {
-    if (g_game.participant_count >= GAME_MAX_PARTICIPANTS) {
+    if (!name || g_game.participant_count >= GAME_MAX_PARTICIPANTS) {
         return -1;
     }
     
@@ -199,7 +199,7 @@ int game_add_participant(const char *name)
  */
 void game_remove_participant(int id)
 {
-    if (id < 0 || id >= g_game.participant_count) {
+    if (id < 0 || id >= g_game.participant_count || id >= GAME_MAX_PARTICIPANTS) {
         return;
     }
     
@@ -211,7 +211,7 @@ void game_remove_participant(int id)
  */
 Participant *game_get_participant(int id)
 {
-    if (id < 0 || id >= g_game.participant_count) {
+    if (id < 0 || id >= g_game.participant_count || id >= GAME_MAX_PARTICIPANTS) {
         return NULL;
     }
     

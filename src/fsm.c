@@ -4,6 +4,7 @@
 #include "game.h"
 #include "autonomy.h"
 #include <stddef.h>
+#include <math.h>
 static bool initialized;
 static Needs defaults[GAME_MAX_PARTICIPANTS];
 static Needs *live_needs;
@@ -16,8 +17,9 @@ void fsm_bind_needs(Needs *needs) { live_needs = needs ? needs : defaults; }
 void fsm_shutdown(void) { initialized = false; }
 void fsm_update(float dt) {
     GameState *g = game_get_state();
-    if (!initialized || !g || g->paused) return;
-    for (int i = 0; i < g->participant_count; i++)
+    if (!initialized || !g || g->paused || !isfinite(dt) || dt < 0.0f) return;
+    int n = g->participant_count < GAME_MAX_PARTICIPANTS ? g->participant_count : GAME_MAX_PARTICIPANTS;
+    for (int i = 0; i < n; i++)
         if (game_is_participant_active(i)) autonomy_actor_update(i, &live_needs[i], dt);
 }
 void fsm_handle_key(int key) { (void)key; }
@@ -27,10 +29,11 @@ const char *fsm_get_state_name(int state) {
     return state >= 0 && state < PARTICIPANT_STATE_COUNT ? names[state] : "UNKNOWN";
 }
 int fsm_get_character_state(int slot) {
-    return slot >= 0 && slot < game_get_state()->participant_count ? (int)game_get_state()->participants[slot].state : -1;
+    GameState *g = game_get_state();
+    return slot >= 0 && slot < GAME_MAX_PARTICIPANTS && slot < g->participant_count ? (int)g->participants[slot].state : -1;
 }
 void fsm_get_character_pos(int slot, int *x, int *y) {
-    if (slot < 0 || slot >= game_get_state()->participant_count) return;
+    if (slot < 0 || slot >= GAME_MAX_PARTICIPANTS || slot >= game_get_state()->participant_count) return;
     if (x) *x = game_get_state()->participants[slot].x;
     if (y) *y = game_get_state()->participants[slot].y;
 }

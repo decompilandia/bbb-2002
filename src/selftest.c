@@ -1684,6 +1684,30 @@ int selftest_run(void) {
                       "frente28: ppm_render falha nao deixa estado residual"); }
         test_assert(house_objects_count >= 0 && house_objects_count <= 32,
                     "frente28: house_render props cabe na tabela de objetos");
+        { prova_shutdown();
+          test_assert(prova_get_winner() == -1 && prova_finish() == -1,
+                      "frente29: prova shutdown nao deixa vencedor slot 0 nem computa");
+          prova_init(); }
+        test_assert(participant_anim_frame(PARTICIPANT_ANIM_WALK, 0, NAN) == 36 &&
+                    participant_anim_frame(PARTICIPANT_ANIM_WALK, 0, -1.0f) == 36 &&
+                    participant_anim_frame(PARTICIPANT_ANIM_WALK, 0, INFINITY) == 36,
+                    "frente29: animacao ignora tempo nao finito/negativo");
+        { int before29 = game_get_state()->participant_count;
+          test_assert(game_add_participant(NULL) == -1 &&
+                      game_get_state()->participant_count == before29 &&
+                      game_get_participant(GAME_MAX_PARTICIPANTS) == NULL,
+                      "frente29: game recusa nome NULL e id fora dos slots"); }
+        { int x29 = -7, y29 = -7;
+          fsm_get_character_pos(999, &x29, &y29);
+          test_assert(fsm_get_character_state(999) == -1 && x29 == -7 && y29 == -7,
+                      "frente29: fsm recusa slot fora dos participantes"); }
+        { MenuState before29 = menu_get_state();
+          menu_set_state((MenuState)999);
+          menu_set_state((MenuState)-1);
+          test_assert(menu_get_state() == before29,
+                      "frente29: menu recusa estado fora da faixa"); }
+        { hud_init(); hud_render(999); hud_render(-1);
+          test_assert(1, "frente29: hud render com selecionado invalido nao quebra"); }
     }
 
     /* 18. Cleanup */

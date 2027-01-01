@@ -149,6 +149,8 @@ bool prova_init(void) {
 void prova_shutdown(void) {
     g_initialized = false;
     memset(&g_prova, 0, sizeof(g_prova));
+    g_prova.state = PROVA_STATE_IDLE;
+    g_prova.winner_id = -1; /* memset deixava 0, slot valido */
 }
 
 ProvaContext prova_run_ex(uint32_t seed, bool headless, ProvaMode mode) {
@@ -248,6 +250,7 @@ bool prova_is_finished(void) {
 }
 
 int prova_finish(void) {
+    if (!g_initialized) return -1; /* nao computa sobre estado zerado */
     if (g_prova.state != PROVA_STATE_FINISHED) {
         prova_compute(&g_prova, game_get_state());
     }

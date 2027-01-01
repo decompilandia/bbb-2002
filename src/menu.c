@@ -199,6 +199,7 @@ MenuState menu_get_state(void)
 
 void menu_set_state(MenuState state)
 {
+    if (state < 0 || state >= MENU_STATE_COUNT) return;
     g_menu.active = true;
     g_menu.prev_state = g_menu.state;
     g_menu.state = state;

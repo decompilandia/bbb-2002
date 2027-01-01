@@ -1,4 +1,5 @@
 #include "hud.h"
+#include <math.h>
 #include "game.h"
 #include "needs.h"
 #include "window.h"
@@ -75,7 +76,7 @@ static void fit_text(char *dst, size_t cap, const char *src, int max_width) {
 
 /* Five original characteristic slots: inner rects x=212..274, 13 px high. */
 static void need_bar(float value, int row) {
-    if (value < 0) value = 0;
+    if (!isfinite(value) || value < 0) value = 0; /* NaN escapava dos clamps */
     if (value > 100) value = 100;
     int y = HUD_SY(20 + row * 22);
     int w = (int)(value * 63.0f / 100.0f);

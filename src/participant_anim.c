@@ -33,8 +33,8 @@ int participant_anim_frame(participant_anim_action_t action, int orientation, fl
     const struct ParticipantAnimAction *t = &s_action_table[action];
     int ori = ((orientation % 9) + 9) % 9;
     int cycle = 0;
-    if (t->fps > 0.0f && t->cycle_frames > 1)
-        cycle = (int)(time * t->fps) % t->cycle_frames;
+    if (t->fps > 0.0f && t->cycle_frames > 1 && isfinite(time) && time >= 0.0f)
+        cycle = (int)fmod((double)time * (double)t->fps, (double)t->cycle_frames);
     return t->base_frame + cycle * 9 + ori;
 }
 
