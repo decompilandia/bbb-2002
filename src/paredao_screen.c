@@ -9,6 +9,7 @@
 #include "roster.h"
 #include "profile.h"
 #include <stdio.h>
+#include <string.h>
 static void center(const char *text, int y, unsigned color, int scale) {
     font_draw_text(text,320-font_measure_text(text)*scale/2,y,color,scale);
 }
@@ -35,11 +36,15 @@ static void contestants(bool selection) {
         artwork_portrait(i,x+(width-6-56)/2,y+4,56,56);
         font_draw_text(g->participants[i].name,x+3,y+66,active?0xffff:0x7bef,1);
         if(!selection) {
-            const char *label=!active?"Eliminado":i==simulation_leader()?"Líder":
-                i==simulation_indicated()?"Paredão (Líder)":i==simulation_player()?"Você":"";
+            char label[64];
+            label[0]='\0';
+            if(!active) snprintf(label,sizeof label,"%s",menu_get_string(453));
+            else if(i==simulation_leader()) snprintf(label,sizeof label,menu_get_string(450),"");
+            else if(i==simulation_indicated()) snprintf(label,sizeof label,menu_get_string(451),"");
             char votes[40];
             if(simulation_screen()==SIM_GROUP && simulation_stage()==2) {
-                snprintf(votes,sizeof votes,"%d %s",simulation_group_votes(i),menu_get_string(62)); label=votes;
+                snprintf(votes,sizeof votes,"%d %s",simulation_group_votes(i),menu_get_string(62));
+                snprintf(label,sizeof label,"%s",votes);
             }
             font_draw_text(label,x+3,y+81,enabled?0xff6a:0x9cf3,1);
         }
@@ -84,7 +89,7 @@ void paredao_screen_render(void) {
             center(line,410,0xff6a,1);
         }
         if(stage || simulation_watching() || (s==SIM_NOMINATION && simulation_leader()!=simulation_player())) button(70);
-        else center("Clique no retrato para registrar sua escolha",435,0xffff,1);
+        else center(menu_get_string(s==SIM_NOMINATION ? 42 : 51),435,0xffff,1);
     } else if(s==SIM_PROVA) {
         center(simulation_message(),91,0xffff,1);
         if(stage<2) {
@@ -99,7 +104,8 @@ void paredao_screen_render(void) {
             button(70);
         }
     } else if(s==SIM_PAREDAO || s==SIM_RESULT || s==SIM_WINNER) {
-        center(simulation_message(),79,0xffff,1);
+        if (strcmp(simulation_message(), menu_get_string(title_id(s))) != 0)
+            center(simulation_message(),79,0xffff,1);
         int n=g->voting.nominee_count,w=174,gap=16,left=(640-(n*w+(n-1)*gap))/2;
         for(int i=0;i<n;i++) {
             int id=g->voting.nominees[i],x=left+i*(w+gap);
@@ -110,9 +116,10 @@ void paredao_screen_render(void) {
                 char line[60]; snprintf(line,sizeof line,"%d%% %s",simulation_percent(id),menu_get_string(62));
                 font_draw_text(line,x+12,273,0xff6a,1);
                 window_draw_rect(x+12,295,150*simulation_percent(id)/100,10,0xff6a);
-                if(s==SIM_WINNER)snprintf(line,sizeof line,"%dº lugar",simulation_position(id));
-                else snprintf(line,sizeof line,"%s",id==simulation_eliminated()?"Eliminado":"Continua");
-                font_draw_text(line,x+12,327,0xffff,1);
+                if(s!=SIM_WINNER && id==simulation_eliminated()) {
+                    snprintf(line,sizeof line,"%s",menu_get_string(453));
+                    font_draw_text(line,x+12,327,0xffff,1);
+                }
             }
         }
         if(s==SIM_WINNER) {
@@ -127,7 +134,7 @@ void paredao_screen_render(void) {
     } else if(s==SIM_GAMEOVER) {
         artwork_portrait(simulation_player(),260,130,120,120);
         center(g->participants[simulation_player()].name,275,0xff6a,2);
-        center("Acompanhar o restante da temporada",365,0xffff,1); button(70);
+        button(70);
     }
 }
 /* Same hit boxes used by the SDL handler and its integration test. */

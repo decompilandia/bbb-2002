@@ -5,7 +5,6 @@
 #include "window.h"
 #include "font.h"
 #include "house_input.h"
-#include "rooms.h"
 #include "autonomy.h"
 #include "house_view.h"
 #include "house_objects.h"
@@ -146,11 +145,6 @@ void house_render_frame(void) {
         labels[label_count].x = x; labels[label_count].y = y; labels[label_count++].w = w;
         house_view_text(p->name, x+2, y+2, selected ? 0xff6a : 0xffff);
     }
-    if (house_view_overview()) {
-        for (int i = 0; i < ROOM_COUNT; i++) {
-            const RoomInfo *r = rooms_get((RoomId)i);
-            int x, y; house_view_project(r->x+r->w/2, r->y+r->h/2, &x, &y);
-            house_view_text(r->name, x-font_measure_text(r->name)/2, y+3, 0xef7d);
-        }
-    }
+    /* Overview is the original map only: room names lived only in the port,
+     * not in the 313 original STRINGS, so no hardcoded labels are drawn. */
 }

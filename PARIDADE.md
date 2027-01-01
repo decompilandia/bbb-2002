@@ -35,5 +35,17 @@ Divergência vira item de correção, não opinião.
 - Frente 8 (save): extensão `EXT1` após os 6710 bytes fixos para participantes
   13..16 e blob `simulation_save` anexado ao final (original tem 12 slots e não
   tem esses dados).
+- Frente 14 (auditoria): comportamento de "Abandonar Jogo" (STRING 330/333)
+  não está no decomp disponível; o port reinicia a temporada no menu principal
+  (inferência). "Eliminado do BBB" usa STRING 453 para todos porque TYPES/roster
+  não trazem gênero (as strings 453/454 existem). Layout de paginação da ajuda
+  (4 abas 351-354) e dos créditos (15 linhas/página) é de tela; o texto vem
+  inteiro de STRINGS e de `[CREDITS_INFO]` do DAT. O byte 0x81 da seção de
+  créditos e da STRING 16 é convertido para "©" (o manual creditos.htm usa © no
+  mesmo ponto). Legendas de cômodos na visão geral foram removidas (não há
+  STRINGS para nomes de cômodos). As strings de regra da prova 198-219 existem,
+  mas só a variante bola (199 + 102-113) está ligada; as outras regras não têm
+  lógica/arte provada no DAT/decomp e ficam como divergência aberta em
+  AUDITORIA.md.
 - Frente 13 (input/touch Android): dedo primário emulando mouse (ligado por padrão só em `__ANDROID__`), `SDLK_AC_BACK=270` → `KEY_ESCAPE` e fallback de conversão 640x480 quando não há janela SDL. Evidência do controle por mouse: `PeekMessageA` em `decomp/filtered/clean-08.c:351`, `GetCursorPos` em `clean-34.c:754`, cursor `DAT_00449588` em `analysis/func-FUN_00413b10.md`. AndroidManifest/build.gradle e integração no `main.c` ficaram pendentes (ver `analysis/fidelidade-input-f13.md`).
 - Frente 12 (PortMaster): estrutura de pacote (`BBB 2002.sh` + pasta `bbb2002/`) segue layout de launcher PortMaster, não o executável original (Windows, EXE único); os SHA-256 dos três DATs são identidade dos arquivos extraídos, não constantes do decomp.

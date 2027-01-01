@@ -109,15 +109,16 @@ void hud_render(int selected) {
     int minute = (int)(daycycle_get_time() * 6) % 60;
 
     /* Top status strip: STRING 300 "Dia", 301..307 weekday, 450 leader label,
-     * 311/312 pause state.  Latest event replaces the old invented hint. */
+     * 311/312 pause state.  Frente 14: the event line shows the last modal
+     * message, which is always an original STRING (42/43/51..64/349..); the
+     * free-form eventlog text is not rendered on screen. */
     window_draw_rect(0, 0, 640, 37, 0x0846);
     window_draw_rect(0, 36, 640, 2, 0x6c9b);
     snprintf(text, sizeof text, "%s %d", menu_get_string(300), gs->current_day);
     font_draw_text(text, 12, 8, 0xff6a, 2);
     snprintf(text, sizeof text, "%s  %02d:%02d", hud_day_name(weekday), hour, minute);
     font_draw_text(text, 112, 8, 0xffff, 1);
-    const char *event = eventlog_count() > 0
-        ? eventlog_get_text(eventlog_count() - 1) : "";
+    const char *event = simulation_message();
     fit_text(fit, sizeof fit, event, 300);
     font_draw_text(fit, 112, 23, 0xbdf7, 1);
     snprintf(text, sizeof text, menu_get_string(450), "");
@@ -184,8 +185,8 @@ void hud_render(int selected) {
             char rel[64];
             snprintf(rel, sizeof rel, menu_get_string(457), "",
                      relations_get_affinity(player, i));
-            snprintf(text, sizeof text, "%s  %s  %s", gs->participants[i].name,
-                     rel, relations_are_allied(player, i) ? menu_get_string(388) : "");
+            /* No STRING exists for "aliado"; 388 is the action Fazer Complô. */
+            snprintf(text, sizeof text, "%s  %s", gs->participants[i].name, rel);
             font_draw_text(text, 166, 106 + row++ * 19, 0xffff, 1);
         }
     }

@@ -36,6 +36,8 @@ typedef enum {
     MENU_ACTION_HELP,
     MENU_ACTION_CREDITS,
     MENU_ACTION_QUIT,
+    MENU_ACTION_ABANDON,      /* STRING 330 Abandonar Jogo */
+    MENU_ACTION_MAIN,         /* STRING 328 Menu: volta ao menu principal */
     MENU_ACTION_BACK,
     MENU_ACTION_ACCEPT
 } MenuAction;

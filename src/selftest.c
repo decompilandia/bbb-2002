@@ -29,6 +29,8 @@
 #include "menu.h"
 #include "profile.h"
 #include "hud.h"
+#include "credits.h"
+#include "audit.h"
 #include "house_input.h"
 #include "house_objects.h"
 #include "input.h"
@@ -1293,6 +1295,63 @@ int selftest_run(void) {
                     "input: SDLK_AC_BACK (270) mapeia para KEY_ESCAPE");
         input_set_touch_emulates_mouse(false);
         input_shutdown();
+    }
+
+    /* 17d. Frente 14: auditoria tela a tela (PARIDADE.md). */
+    {
+        bool dat14 = dat_init("extracted/BBB.DAT");
+        if (!dat14) dat14 = dat_init("../extracted/BBB.DAT");
+        test_assert(dat14 && credits_load() && credits_count() == 72 &&
+                    credits_line(0) && !strcmp(credits_line(0), "BIG BROTHER BRASIL") &&
+                    credits_color(0) == 7 && credits_color(2) == 4 &&
+                    credits_line(71) && strstr(credits_line(71), "Todos os direitos reservados") &&
+                    strstr(credits_copyright(), "licença © TV Globo") != NULL &&
+                    !strcmp(credits_copyright(), menu_get_string(16)),
+                    "auditoria: creditos originais CREDITS_INFO (72 linhas, tags C=7/C=4)");
+        test_assert(!strcmp(menu_get_string(330), "Abandonar Jogo") &&
+                    !strcmp(menu_get_string(333), "Deseja realmente abandonar o jogo?") &&
+                    !strcmp(menu_get_string(334), "Deseja realmente sair do jogo?") &&
+                    !strcmp(menu_get_string(349), "Ajuda") &&
+                    !strcmp(menu_get_string(351), "Características") &&
+                    !strcmp(menu_get_string(354), "Teclas de Atalho") &&
+                    !strcmp(menu_get_string(374), "OK"),
+                    "auditoria: menu usa STRINGS originais 330/333/334/349/351/354/374");
+        menu_init();
+        menu_set_state(MENU_STATE_PAUSE);
+        menu_set_selection(2); /* Abandonar Jogo */
+        menu_handle_key(13);
+        test_assert(menu_get_state() == MENU_STATE_CONFIRM_QUIT &&
+                    menu_get_action() == MENU_ACTION_NONE,
+                    "auditoria: Abandonar Jogo abre confirmacao STRING 333");
+        menu_handle_key(13); /* Sim */
+        test_assert(menu_get_action() == MENU_ACTION_ABANDON && !menu_is_active(),
+                    "auditoria: confirmar abandono devolve MENU_ACTION_ABANDON");
+        menu_set_state(MENU_STATE_PAUSE);
+        menu_set_selection(0); /* Menu: volta ao menu principal */
+        menu_handle_key(13);
+        test_assert(menu_get_state() == MENU_STATE_MAIN && menu_is_active() &&
+                    menu_get_action() == MENU_ACTION_MAIN,
+                    "auditoria: item Menu da pausa (STRING 328) volta ao menu principal");
+        menu_set_state(MENU_STATE_PAUSE);
+        menu_set_selection(4); /* Sair do Jogo */
+        menu_handle_key(13);
+        menu_handle_key(13);
+        test_assert(menu_get_action() == MENU_ACTION_QUIT && !menu_is_active(),
+                    "auditoria: Sair do Jogo confirma com STRING 334 e MENU_ACTION_QUIT");
+        menu_set_state(MENU_STATE_HELP);
+        menu_handle_key(1073741903); /* Right: proxima pagina de ajuda */
+        menu_handle_key(1073741903);
+        menu_handle_key(1073741903);
+        menu_handle_key(1073741903);
+        menu_handle_key(27); /* Esc volta ao menu principal */
+        test_assert(menu_get_state() == MENU_STATE_MAIN,
+                    "auditoria: ajuda pagina 4 secoes originais e Esc retorna");
+        menu_shutdown();
+        test_assert(audit_run(false) == 0 &&
+                    strstr(audit_report(), "13 telas") != NULL,
+                    "auditoria: 13 telas sem divergencia de STRINGS/sprites/creditos");
+        credits_shutdown();
+        dat_shutdown();
     }
 
     /* 18. Cleanup */

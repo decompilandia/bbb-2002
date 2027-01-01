@@ -15,6 +15,7 @@
 #include "save.h"
 #include "config.h"
 #include "simulation.h"
+#include "credits.h"
 
 /* External string table from extracted/strings.txt */
 /* String IDs: 0=Menu Principal, 1=Créditos, 2=Menu de Escolha, etc. */
@@ -30,14 +31,15 @@ static MenuItem main_menu_items[] = {
 };
 #define MAIN_MENU_COUNT 5
 
-/* Pause menu items (ids 328-332, 331) */
+/* Pause menu items (STRINGS 328-332 in original order). */
 static MenuItem pause_menu_items[] = {
-    {328, MENU_ACTION_NONE, 320, 180, true},    /* Menu */
-    {329, MENU_ACTION_OPTIONS, 320, 220, true}, /* Opções */
-    {332, MENU_ACTION_CONTINUE, 320, 260, true},/* Continuar Jogo */
-    {331, MENU_ACTION_QUIT, 320, 300, true}     /* Sair do Jogo */
+    {328, MENU_ACTION_MAIN, 320, 160, true},        /* Menu */
+    {329, MENU_ACTION_OPTIONS, 320, 197, true},     /* Opções */
+    {330, MENU_ACTION_ABANDON, 320, 234, true},     /* Abandonar Jogo */
+    {332, MENU_ACTION_CONTINUE, 320, 271, true},    /* Continuar Jogo */
+    {331, MENU_ACTION_QUIT, 320, 308, true}         /* Sair do Jogo */
 };
-#define PAUSE_MENU_COUNT 4
+#define PAUSE_MENU_COUNT 5
 
 /* Options menu items: STRINGS 337..342 in original order. */
 static MenuItem options_menu_items[] = {
@@ -66,6 +68,9 @@ static struct {
     MenuItem *items;
     float scroll_offset;
     bool active;
+    bool confirm_abandon;   /* 333 vs 334 */
+    int help_page;          /* 351..354 */
+    int credits_page;
 } g_menu;
 
 /* Options panel values come from the runtime Config bound by main; headless
@@ -172,6 +177,7 @@ bool menu_init(void)
     g_menu.initialized = true;
     g_menu.state = MENU_STATE_MAIN;
     g_menu.active = true;
+    credits_load();
     FILE *saved = fopen("bbb_save.sav", "rb");
     main_menu_items[1].enabled = saved != NULL;
     if (saved) fclose(saved);
@@ -194,6 +200,8 @@ void menu_set_state(MenuState state)
     g_menu.active = true;
     g_menu.prev_state = g_menu.state;
     g_menu.state = state;
+    g_menu.help_page = 0;
+    g_menu.credits_page = 0;
     setup_menu_items();
 }
 
@@ -260,11 +268,22 @@ static void execute_item(MenuItem *item)
         menu_set_state(MENU_STATE_CREDITS);
         break;
     case MENU_ACTION_QUIT:
-        if (g_menu.state == MENU_STATE_CONFIRM_QUIT) g_menu.active = false;
-        else {
+        if (g_menu.state == MENU_STATE_CONFIRM_QUIT) {
+            if (g_menu.confirm_abandon) g_menu.last_action = MENU_ACTION_ABANDON;
+            g_menu.active = false;
+        } else {
+            g_menu.confirm_abandon = false;
             menu_set_state(MENU_STATE_CONFIRM_QUIT);
             g_menu.last_action = MENU_ACTION_NONE;
         }
+        break;
+    case MENU_ACTION_ABANDON:
+        g_menu.confirm_abandon = true;
+        menu_set_state(MENU_STATE_CONFIRM_QUIT);
+        g_menu.last_action = MENU_ACTION_NONE;
+        break;
+    case MENU_ACTION_MAIN:
+        menu_set_state(MENU_STATE_MAIN);
         break;
     case MENU_ACTION_BACK:
         if (g_menu.state == MENU_STATE_OPTIONS) {
@@ -310,6 +329,86 @@ static void button(const char *text, int x, int y, bool selected, bool enabled)
                    enabled ? 0xffff : 0xad55, 2);
 }
 
+/* Word-wrap for the original help strings; returns the y after the last line. */
+static int wrap_text(const char *text, int x, int y, int line_h,
+                     int max_w, uint16_t color) {
+    if (!text) return y;
+    char line[256];
+    size_t len = 0;
+    const char *p = text;
+    while (*p) {
+        const char *word = p;
+        while (*p && *p != ' ') p++;
+        size_t wlen = (size_t)(p - word);
+        size_t need = len + (len ? 1 : 0) + wlen;
+        if (need >= sizeof line) need = sizeof line - 1;
+        memcpy(line + len, word, wlen > sizeof line - 1 - len ? sizeof line - 1 - len : wlen);
+        len += wlen > sizeof line - 1 - len ? sizeof line - 1 - len : wlen;
+        line[len] = '\0';
+        if (font_measure_text(line) > max_w && len > wlen) {
+            line[len - wlen - 1] = '\0';
+            font_draw_text(line, x, y, color, 1);
+            y += line_h;
+            snprintf(line, sizeof line, "%.*s", (int)wlen, word);
+            len = wlen;
+        }
+        while (*p == ' ') p++;
+        if (*p) {
+            line[len++] = ' ';
+            line[len] = '\0';
+        }
+    }
+    if (len) {
+        font_draw_text(line, x, y, color, 1);
+        y += line_h;
+    }
+    return y;
+}
+
+static void render_help(void) {
+    static const int pair_ids[5][2] = {
+        {355, 356}, {357, 358}, {359, 360}, {361, 362}, {363, 364}
+    };
+    int page = g_menu.help_page % 4;
+    centered(menu_get_string(349), 58, 0xff6a, 2);
+    centered(menu_get_string(351 + page), 92, 0x5e9a, 1);
+    int y = 118;
+    if (page == 0) {
+        for (int i = 0; i < 5; i++) {
+            font_draw_text(menu_get_string(pair_ids[i][0]), 32, y, 0xff6a, 1);
+            y = wrap_text(menu_get_string(pair_ids[i][1]), 32, y + 14, 15, 576, 0xffff);
+            y += 4;
+        }
+    } else if (page == 1) {
+        y = wrap_text(menu_get_string(365), 32, y, 16, 576, 0xffff);
+        y = wrap_text(menu_get_string(366), 32, y + 6, 16, 576, 0xffff);
+    } else if (page == 2) {
+        y = wrap_text(menu_get_string(367), 32, y, 16, 576, 0xffff);
+        y = wrap_text(menu_get_string(368), 32, y + 6, 16, 576, 0xffff);
+    } else {
+        for (int id = 369; id <= 372; id++) {
+            font_draw_text(menu_get_string(id), 32, y, 0xffff, 1);
+            y += 18;
+        }
+    }
+    button(menu_get_string(374), 246, 423, true, true);
+}
+
+static void render_credits(void) {
+    centered(menu_get_string(1), 58, 0xff6a, 2);
+    if (credits_count() <= 0) {
+        centered(credits_copyright(), 200, 0xffff, 1);
+    } else {
+        int first = g_menu.credits_page;
+        for (int i = 0; i < 15 && first + i < credits_count(); i++) {
+            int idx = first + i;
+            uint16_t color = credits_color(idx) == 7 ? 0xff6a : 0xffff;
+            centered(credits_line(idx), 92 + i * 20, color, 1);
+        }
+    }
+    button(menu_get_string(25), 246, 423, true, true);
+}
+
 void menu_render(void)
 {
     if (!g_menu.initialized || !g_menu.active) return;
@@ -317,31 +416,17 @@ void menu_render(void)
     bool main = g_menu.state == MENU_STATE_MAIN;
     bool info = g_menu.state == MENU_STATE_HELP || g_menu.state == MENU_STATE_CREDITS;
     artwork_image(main ? 0 : info ? 3 : 1, 0, 0);
-    if (g_menu.state != MENU_STATE_OPTIONS) centered("BBB 2002", 97, 0xffff, 2);
     if (main) {
+        centered(menu_get_string(0), 97, 0xffff, 2);
         for (int i = 0; i < g_menu.item_count; i++) {
             MenuItem *item = &g_menu.items[i];
             button(menu_get_string(item->string_id), 246, item->y-4,
                    i == g_menu.selection, item->enabled);
         }
     } else if (g_menu.state == MENU_STATE_HELP) {
-        centered("COMO JOGAR", 155, 0xff2c, 2);
-        const char *help[] = {
-            "Voce controla o participante escolhido.",
-            "Depois, clique no chao para caminhar",
-            "Clique nas pessoas ou objetos para agir.",
-            "C: comer  D: dormir  B: banho  A: piscina",
-            "Espaco: pausa   + / -: velocidade",
-            "F5: salvar   F9: carregar   P: foto",
-            "R: relacoes   ESC: menu   Enter: continuar telas"
-        };
-        for (int i = 0; i < 7; i++) centered(help[i], 193+i*20, 0xffff, 1);
+        render_help();
     } else if (g_menu.state == MENU_STATE_CREDITS) {
-        centered("CREDITOS", 160, 0xff2c, 2);
-        centered("Big Brother Brasil - 2002", 211, 0xffff, 2);
-        centered("Assets e fonte originais de BBB.DAT", 253, 0xffff, 1);
-        centered("Decompilacao e port", 291, 0xffff, 1);
-        centered("Palhaco Cosquinha", 307, 0xffff, 2);
+        render_credits();
     } else if (g_menu.state == MENU_STATE_OPTIONS) {
         centered(menu_get_string(337), 97, 0xffff, 2);
         for (int i = 0; i < g_menu.item_count; i++) {
@@ -353,40 +438,54 @@ void menu_render(void)
             if (v[0]) font_draw_text(v, 368, item->y+4, sel ? 0xff6a : 0xffff, 2);
         }
     } else if (g_menu.state == MENU_STATE_CONFIRM_QUIT) {
-        centered("Sair do jogo?", 200, 0xffff, 2);
-        centered("Confirme para encerrar a partida.", 243, 0xffff, 1);
+        centered(menu_get_string(g_menu.confirm_abandon ? 333 : 334),
+                 210, 0xffff, 1);
         for (int i = 0; i < g_menu.item_count; i++)
             button(menu_get_string(g_menu.items[i].string_id), 166+i*160, 340,
                    i == g_menu.selection, true);
     } else {
-        centered("Menu", 179, 0xffff, 2);
+        centered(menu_get_string(328), 97, 0xffff, 2);
         for (int i = 0; i < g_menu.item_count; i++) {
-            int y = 226+i*33;
+            int y = g_menu.items[i].y;
             window_draw_rect(245, y-3, 150, 29,
                              i == g_menu.selection ? 0x4296 : 0x210c);
             centered(menu_get_string(g_menu.items[i].string_id), y,
                      i == g_menu.selection ? 0xff2c : 0xffff, 2);
         }
     }
-    if (info) button("Voltar", 246, 340, true, true);
-    window_draw_rect(154, 416, 332, 44, 0x0846);
-    const char *hint = main ? "SETAS: escolher   ENTER: confirmar" :
-        g_menu.state == MENU_STATE_OPTIONS ? "ESQUERDA/DIREITA: ajustar   ENTER: confirmar   ESC: voltar" :
-        g_menu.state == MENU_STATE_CONFIRM_QUIT ? "SETAS: Sim/Nao   ENTER: confirmar   ESC: voltar" :
-                                                "ENTER ou ESC: voltar";
-    centered(hint, 423, 0xffff, 1);
-    centered(main && !main_menu_items[1].enabled ?
-             "Continuar disponivel depois de salvar com F5" :
-             "Big Brother Brasil", 442, 0xadba, 1);
 }
 
 void menu_handle_key(int keycode)
 {
     if (!g_menu.initialized) return;
     
-    if ((g_menu.state == MENU_STATE_HELP || g_menu.state == MENU_STATE_CREDITS) &&
-        (keycode == 13 || keycode == 27 || keycode == ' ')) {
-        menu_set_state(MENU_STATE_MAIN); return;
+    if (g_menu.state == MENU_STATE_HELP) {
+        bool left = keycode == 1073741904 || keycode == 276 || keycode == 'a' || keycode == 'A';
+        bool right = keycode == 1073741903 || keycode == 275 || keycode == 'd' || keycode == 'D';
+        if (left || right) {
+            g_menu.help_page = (g_menu.help_page + (right ? 1 : 3)) % 4;
+            return;
+        }
+        if (keycode == 13 || keycode == 27 || keycode == ' ') {
+            menu_set_state(MENU_STATE_MAIN); return;
+        }
+    }
+    if (g_menu.state == MENU_STATE_CREDITS) {
+        bool left = keycode == 1073741904 || keycode == 276 || keycode == 'a' || keycode == 'A';
+        bool right = keycode == 1073741903 || keycode == 275 || keycode == 'd' || keycode == 'D';
+        bool up = keycode == 1073741906 || keycode == 273 || keycode == 'w' || keycode == 'W';
+        bool down = keycode == 1073741905 || keycode == 274 || keycode == 's' || keycode == 'S';
+        if (left || right || up || down) {
+            int step = (down || right) ? 15 : -15;
+            int page = g_menu.credits_page + step;
+            if (page < 0) page = 0;
+            if (page > credits_count() - 1) page = credits_count() > 15 ? credits_count() - 15 : 0;
+            g_menu.credits_page = credits_count() > 15 ? page : 0;
+            return;
+        }
+        if (keycode == 13 || keycode == 27 || keycode == ' ') {
+            menu_set_state(MENU_STATE_MAIN); return;
+        }
     }
     if (g_menu.state == MENU_STATE_CONFIRM_QUIT &&
         (keycode == 1073741904 || keycode == 276 ||
@@ -436,7 +535,7 @@ void menu_handle_mouse(int x, int y, bool pressed)
     if (!g_menu.initialized) return;
     
     if (pressed && g_menu.item_count == 0 &&
-        ((x >= 246 && x < 394 && y >= 340 && y < 377) ||
+        ((x >= 246 && x < 394 && y >= 423 && y < 460) ||
          (x >= 154 && x < 486 && y >= 416 && y < 460))) {
         menu_set_state(MENU_STATE_MAIN); return;
     }
@@ -447,7 +546,7 @@ void menu_handle_mouse(int x, int y, bool pressed)
         bool confirm = g_menu.state == MENU_STATE_CONFIRM_QUIT;
         bool options = g_menu.state == MENU_STATE_OPTIONS;
         int ix = confirm ? 166+i*160 : options ? 210 : 246;
-        int iy = main ? item->y-4 : confirm ? 340 : options ? item->y-4 : 223+i*33;
+        int iy = main ? item->y-4 : confirm ? 340 : options ? item->y-4 : item->y-3;
         int width = options ? 250 : 148;
         int height = main || confirm || options ? 37 : 29;
         if (item->enabled && x >= ix && x < ix+width && y >= iy && y < iy+height) {

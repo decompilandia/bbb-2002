@@ -54,6 +54,8 @@
 #include "artwork.h"
 #include "simulation.h"
 #include "portmaster.h"
+#include "credits.h"
+#include "audit.h"
 #include <stdarg.h>
 
 /* Global state equivalents from decomp */
@@ -122,6 +124,7 @@ static void print_usage(const char *prog)
     printf("  --screenshot-menu [arquivo]  captura PPM do menu\n");
     printf("  --selftest      testes headless (rc0 se passar)\n");
     printf("  --verify-dat [arquivo]  valida SHA-256/tamanho do DAT original\n");
+    printf("  --audit         auditoria de fidelidade tela a tela\n");
     printf("  --ajuda         tela de ajuda\n");
     printf("  --creditos      tela de creditos\n");
     printf("Sem opcoes: janela SDL2 (runtime instalado ou make WINDOW=1).\n");
@@ -166,12 +169,30 @@ int main(int argc, char *argv[])
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
             print_usage(argv[0]); return 0;
         } else if (!strcmp(argv[i], "--ajuda")) {
-            printf("AJUDA\nSobreviva na casa: cuide das necessidades, faca aliancas\n"
-                   "e escape do paredao de domingo. Ultimo na casa vence.\n");
+            printf("%s\n", menu_get_string(349));
+            for (int id = 351; id <= 372; id++)
+                printf("%s\n", menu_get_string(id));
             return 0;
         } else if (!strcmp(argv[i], "--creditos")) {
-            printf("CREDITOS\nBig Brother Brasil 2002 - decompilacao por Palhaco Cosquinha\n");
+            if (!dat_init("extracted/BBB.DAT")) dat_init("BBB.DAT");
+            credits_load();
+            if (credits_count() > 0) {
+                for (int k = 0; k < credits_count(); k++)
+                    printf("%s\n", credits_line(k));
+            } else {
+                printf("%s\n", credits_copyright());
+            }
+            credits_shutdown();
+            dat_shutdown();
             return 0;
+        } else if (!strcmp(argv[i], "--audit")) {
+            if (!dat_init("extracted/BBB.DAT")) dat_init("BBB.DAT");
+            credits_load();
+            int failures = audit_run(true);
+            printf("%s\n", audit_report());
+            credits_shutdown();
+            dat_shutdown();
+            return failures == 0 ? 0 : 1;
         } else if (!strcmp(argv[i], "--play")) {
             int n = (i + 1 < argc && argv[i+1][0] != '-') ? atoi(argv[++i]) : 700;
             return run_play(n);
@@ -445,6 +466,13 @@ static void dispatch_menu_action(void)
         g_running = false;
     if (menu_get_action() == MENU_ACTION_NEW_GAME) {
         simulation_init(2002); g_tick = 0;
+    }
+    /* Abandonar Jogo (STRING 330/333) reinicia a temporada no menu principal;
+     * the original behavior is not evidenced in the available decomp, marked
+     * as inference in analysis/next2-f14-auditoria.md. */
+    if (menu_get_action() == MENU_ACTION_ABANDON && !menu_is_active()) {
+        simulation_init(2002); g_tick = 0;
+        menu_set_state(MENU_STATE_MAIN);
     }
     menu_clear_action();
 }

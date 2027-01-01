@@ -16,7 +16,7 @@ static const struct { int id; const char *text; } STRING_TABLE[] = {
     {13, "Libido"},
     {14, "Higiene"},
     {15, "Emocional"},
-    {16, "© 2002 Endemol Entertainment International B.V. sob licença � TV Globo Ltda."},
+    {16, "© 2002 Endemol Entertainment International B.V. sob licença © TV Globo Ltda."},
     {20, "Jogar"},
     {21, "Continuar Jogo"},
     {22, "Ajuda"},
