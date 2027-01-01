@@ -17,7 +17,9 @@
 #else
 typedef struct Mix_Music Mix_Music; typedef struct Mix_Chunk Mix_Chunk;
 #define MIX_MAX_VOLUME 128
+#ifndef AUDIO_S16SYS
 #define AUDIO_S16SYS 0x8010
+#endif
 static inline int Mix_OpenAudio(int f,int fmt,int c,int ch){(void)f;(void)fmt;(void)c;(void)ch;return 0;}
 static inline const char* Mix_GetError(void){return "sem SDL_mixer";}
 static inline int Mix_AllocateChannels(int n){return n;}
@@ -34,6 +36,7 @@ static inline int Mix_PauseMusic(void){return 0;}
 static inline int Mix_ResumeMusic(void){return 0;}
 static inline int Mix_VolumeMusic(int v){return v;}
 static inline int Mix_HaltChannel(int c){(void)c;return 0;}
+static inline int Mix_Playing(int c){(void)c;return 0;}
 static inline int Mix_Pause(int c){(void)c;return 0;}
 static inline int Mix_Resume(int c){(void)c;return 0;}
 

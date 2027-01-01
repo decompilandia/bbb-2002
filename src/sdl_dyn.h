@@ -105,6 +105,10 @@ typedef union SDL_Event {
     SDL_WindowEvent window;
 } SDL_Event;
 
+#endif /* BBB_SDL_STUB types */
+#ifndef BBB_SDL_STUB
+#include <SDL2/SDL.h>
+#endif
 /* Function pointer types */
 typedef int (*SDL_Init_t)(uint32_t flags);
 typedef void (*SDL_Quit_t)(void);
@@ -165,7 +169,6 @@ typedef struct {
 } SDL_DynAPI;
 
 /* Initialize dynamic loading */
-#endif /* BBB_SDL_STUB types */
 bool sdl_dyn_init(bool window_mode);
 
 /* Shutdown and unload */
