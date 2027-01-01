@@ -520,6 +520,7 @@ static bool init_systems(const char *dat_path)
     printf("[INIT] Game system initialized\n");
     modules_init();
     seed_relations();
+    window_init();
     g_window_mode = true;
 
     printf("[INIT] All systems ready, entering main loop\n");
@@ -572,13 +573,23 @@ static void main_loop(void)
             if (g_tick % 600 == 0) daily_conversations(2);
         }
 
-        /* Render frame */
-        SDL_RenderClear(g_renderer);
-        graph_render();
+        /* Render frame: casa/HUD desenham no framebuffer RGB565,
+           apresenta via textura SDL */
         house_render_frame();
         hud_render(house_input_selected() ? house_input_selected()->id : -1);
         eventlog_render_last(8, 400, 5, 0xFFFF);
         menu_render();
+        {
+            static SDL_Texture *tex = NULL;
+            if (!tex) tex = SDL_CreateTexture(g_renderer,
+                SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, 640, 480);
+            uint16_t *fb = window_get_framebuffer();
+            if (tex && fb) {
+                SDL_UpdateTexture(tex, NULL, fb, 640 * 2);
+                SDL_RenderClear(g_renderer);
+                SDL_RenderCopy(g_renderer, tex, NULL, NULL);
+            }
+        }
         SDL_RenderPresent(g_renderer);
 
         /* Cap frame rate */
