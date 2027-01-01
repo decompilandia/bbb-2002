@@ -77,7 +77,7 @@ static void need_bar(float value, int row) {
     int y = HUD_SY(20 + row * 22);
     int w = (int)(value * 63.0f / 100.0f);
     uint16_t color = value < 25 ? 0xfac8 : value < 50 ? 0xfe6a : 0x5e9a;
-    if (w > 0) window_draw_rect(212, y, w, HUD_SY(22) - HUD_SY(20), color);
+    if (w > 0) window_draw_rect(212, y, w, 11, color);
 }
 
 static void portrait_cell(int participant, int cell) {
