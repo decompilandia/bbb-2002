@@ -25,6 +25,9 @@ static int title_id(SimulationScreen s) {
     default:return 60;
     }
 }
+static const char *pname(GameState *g, int id) {
+    return id >= 0 && id < GAME_MAX_PARTICIPANTS ? g->participants[id].name : "";
+}
 static void contestants(bool selection) {
     GameState *g=game_get_state();
     int width=selection?78:144, left=selection?30:32;
@@ -51,6 +54,7 @@ static void contestants(bool selection) {
     }
     if(selection) {
         int id=simulation_selected(); const RosterEntry *r=roster_get(id);
+        if(!r) return;
         artwork_portrait(id,394,107,96,96);
         char line[100]; snprintf(line,sizeof line,"%s %s",menu_get_string(4),r->name);
         font_draw_text(line,365,210,0xff6a,1);
@@ -81,11 +85,11 @@ void paredao_screen_render(void) {
     } else if(s==SIM_NOMINATION || s==SIM_GROUP) {
         center(simulation_message(),78,0xffff,1); contestants(false);
         if(s==SIM_NOMINATION && stage) {
-            const char *name=g->participants[simulation_indicated()].name;
+            const char *name=pname(g,simulation_indicated());
             center(name,410,0xff6a,1);
         }
         if(s==SIM_GROUP && stage==2) {
-            char line[100];snprintf(line,sizeof line,"%s %s",menu_get_string(54),g->participants[simulation_group()].name);
+            char line[100];snprintf(line,sizeof line,"%s %s",menu_get_string(54),pname(g,simulation_group()));
             center(line,410,0xff6a,1);
         }
         if(stage || simulation_watching() || (s==SIM_NOMINATION && simulation_leader()!=simulation_player())) button(70);
@@ -98,7 +102,7 @@ void paredao_screen_render(void) {
             if(stage==0) button(70);
         } else {
             int id=simulation_leader(); artwork_portrait(id,266,135,108,108);
-            center(g->participants[id].name,261,0xff6a,2);
+            center(pname(g,id),261,0xff6a,2);
             center(menu_get_string(simulation_prova_result_id()),307,0xffff,1);
             if(simulation_prova_detail_id()>=0)
                 center(menu_get_string(simulation_prova_detail_id()),329,0xff6a,1);
@@ -107,16 +111,20 @@ void paredao_screen_render(void) {
     } else if(s==SIM_PAREDAO || s==SIM_RESULT || s==SIM_WINNER) {
         if (strcmp(simulation_message(), menu_get_string(title_id(s))) != 0)
             center(simulation_message(),79,0xffff,1);
-        int n=g->voting.nominee_count,w=174,gap=16,left=(640-(n*w+(n-1)*gap))/2;
+        int n=g->voting.nominee_count,w=174,gap=16;
+        if(n<0)n=0; if(n>3)n=3;
+        int left=n>0?(640-(n*w+(n-1)*gap))/2:0;
         for(int i=0;i<n;i++) {
             int id=g->voting.nominees[i],x=left+i*(w+gap);
+            if(id<0||id>=GAME_MAX_PARTICIPANTS) continue;
             window_draw_rect(x,115,w,243,id==simulation_eliminated()?0x780b:0x19ad);
             artwork_portrait(id,x+37,128,100,100);
             font_draw_text(g->participants[id].name,x+12,244,0xffff,1);
             if(s!=SIM_PAREDAO) {
                 char line[60]; snprintf(line,sizeof line,"%d%% %s",simulation_percent(id),menu_get_string(62));
                 font_draw_text(line,x+12,273,0xff6a,1);
-                window_draw_rect(x+12,295,150*simulation_percent(id)/100,10,0xff6a);
+                { int pct=simulation_percent(id); if(pct<0)pct=0; if(pct>100)pct=100;
+                  window_draw_rect(x+12,295,150*pct/100,10,0xff6a); }
                 if(s!=SIM_WINNER && id==simulation_eliminated()) {
                     snprintf(line,sizeof line,menu_get_string(roster_eliminated_string_id(id)),"");
                     font_draw_text(line,x+12,327,0xffff,1);
@@ -126,15 +134,15 @@ void paredao_screen_render(void) {
         if(s==SIM_WINNER) {
             int rank=simulation_position(simulation_player());
             center(menu_get_string(rank>=1 && rank<=3?219+rank:223),387,0xff6a,1);
-            center(g->participants[simulation_winner()].name,407,0xffff,1);
+            center(pname(g,simulation_winner()),407,0xffff,1);
             button(20);
         } else {
-            if(s==SIM_RESULT)center(g->participants[simulation_eliminated()].name,389,0xff6a,1);
+            if(s==SIM_RESULT)center(pname(g,simulation_eliminated()),389,0xff6a,1);
             button(70);
         }
     } else if(s==SIM_GAMEOVER) {
         artwork_portrait(simulation_player(),260,130,120,120);
-        center(g->participants[simulation_player()].name,275,0xff6a,2);
+        center(pname(g,simulation_player()),275,0xff6a,2);
         button(70);
     }
 }
@@ -166,7 +174,8 @@ void paredao_screen_key(int key) {
     SimulationScreen s=simulation_screen();
     if(key>=1073741903 && key<=1073741906 && s==SIM_SELECT) {
         int step=key==1073741903?1:key==1073741904?-1:key==1073741905?4:-4;
-        simulation_choose((simulation_selected()+step+12)%12); return;
+        int sel=simulation_selected(); if(sel<0||sel>=12)sel=0;
+        simulation_choose((sel+step+12)%12); return;
     }
     if(key==13 || key==32) {
         if(s==SIM_WINNER)simulation_init(2002); else simulation_dismiss();

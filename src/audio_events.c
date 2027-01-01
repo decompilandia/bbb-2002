@@ -99,6 +99,7 @@ bool audio_events_available(void) { return initialized; }
 
 void audio_events_shutdown(void)
 {
+    if (!initialized) return;
     sdl_dyn_audio_close();
     initialized = false;
     audio_bank_free(&sound_bank);
@@ -109,7 +110,7 @@ void audio_events_shutdown(void)
 void audio_event(int ev)
 {
     int id = audio_event_sound(ev);
-    if (!initialized || id < 0) return;
+    if (!initialized || id < 0 || (unsigned)id >= sound_bank.count) return;
     sdl_dyn_audio_lock();
     (void)audio_mixer_effect(&mixer, (unsigned)id);
     sdl_dyn_audio_unlock();
@@ -119,16 +120,18 @@ void audio_events_set_volume(int value)
 {
     if (value < 0) value = 0;
     if (value > 128) value = 128;
-    sdl_dyn_audio_lock();
     volume = value;
+    if (!initialized) return;
+    sdl_dyn_audio_lock();
     mixer.volume = value;
     sdl_dyn_audio_unlock();
 }
 
 void audio_events_set_enabled(bool value)
 {
-    sdl_dyn_audio_lock();
     enabled = value;
+    if (!initialized) return;
+    sdl_dyn_audio_lock();
     mixer.enabled = value;
     /* Discard effects when disabled; music resumes at its current position. */
     if (!value) memset(mixer.voices, 0, sizeof mixer.voices);

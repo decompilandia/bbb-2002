@@ -38,6 +38,8 @@
 #include "participant_anim.h"
 #include "final_ranking.h"
 #include "status_lines.h"
+#include "audio_events.h"
+#include "paredao_screen.h"
 #include "ppm_render.h"
 #include "house_objects.h"
 #include "house_input.h"
@@ -1708,6 +1710,24 @@ int selftest_run(void) {
                       "frente29: menu recusa estado fora da faixa"); }
         { hud_init(); hud_render(999); hud_render(-1);
           test_assert(1, "frente29: hud render com selecionado invalido nao quebra"); }
+        test_assert(!confessional_record(-1, 1, 12, 50) &&
+                    !confessional_record(12, 1, 12, 50),
+                    "frente30: confessionario recusa id fora dos slots");
+        { audio_events_shutdown(); audio_events_shutdown();
+          audio_event(AUDIO_EV_MAX); audio_event(-1);
+          audio_events_set_volume(999); audio_events_set_enabled(false);
+          audio_events_set_enabled(true);
+          test_assert(audio_event_sound(-1) == -1 &&
+                      audio_event_sound(AUDIO_EV_MAX) == -1 &&
+                      !audio_events_available(),
+                      "frente30: audio_events sem init/shutdown repetido seguro"); }
+        { GameState *g30 = game_get_state();
+          int saved_n = g30->voting.nominee_count;
+          int saved_nom = g30->voting.nominees[0];
+          g30->voting.nominee_count = 99; g30->voting.nominees[0] = 99;
+          paredao_screen_render(); paredao_screen_key(1073741903);
+          g30->voting.nominee_count = saved_n; g30->voting.nominees[0] = saved_nom;
+          test_assert(1, "frente30: paredao render com indicados invalidos nao quebra"); }
     }
 
     /* 18. Cleanup */

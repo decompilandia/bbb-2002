@@ -11,6 +11,8 @@ const char *confessional_text_for_action(int action_id)
 
 bool confessional_record(int participant_id, int day, int hour, int mood)
 {
+    if (participant_id < 0 || participant_id >= 12)
+        return false;
     const char *text = confessional_text_for_action(CONFESSIONAL_STRING_ID);
     if (text == NULL || text[0] == '\0')
         return false;
