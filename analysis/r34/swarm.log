@@ -1,0 +1,16 @@
+[menu-navegacao] nemotron ok 24s bytes=5706 tent=1
+[prova-variedade] nemotron ok 26s bytes=7067 tent=1
+[main-vencedor-play] nemotron ok 29s bytes=9359 tent=1
+[object-personality] nemotron ok 29s bytes=4990 tent=1
+[sound-audio-real] nemotron ok 40s bytes=15416 tent=1
+[hud-selecionado] beam ok 52s bytes=4119 tent=1
+[save-blocos-tamanho] nemotron ok 57s bytes=7763 tent=1
+[walk-colisao] beam ok 61s bytes=5507 tent=1
+[relations-aliancas] beam ok 65s bytes=3418 tent=1
+[needs-autonomia] beam ok 65s bytes=3989 tent=1
+[daycycle-eventos] nemotron ok 75s bytes=6444 tent=1
+[config-opcoes] beam ok 84s bytes=3177 tent=1
+[house-render] beam ok 86s bytes=5895 tent=1
+[paredao-votacao] nemotron ok 89s bytes=7173 tent=1
+[fsm-estados] beam ok 113s bytes=7627 tent=1
+RESULT wall=113s ok=15/15 stats={"nemotron": {"ok": 8, "fail": 0, "err": 0, "short": 0}, "beam": {"ok": 7, "fail": 0, "err": 0, "short": 0}} dead={'nemotron': False, 'beam': False}

@@ -8,6 +8,7 @@
 #include "config.h"
 #include "eventlog.h"
 #include "daycycle.h"
+#include "object.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -183,7 +184,33 @@ int selftest_run(void) {
     }
     relations_shutdown();
 
-    /* 13. Cleanup */
+    /* 13. Rodada 34: personality roundtrip + bloco de save com tamanho real */
+    {
+        Object obj = {7, 0, 0, 0x1234u};
+        object_set_personality(&obj, PERSONALITY_WITCH);
+        test_assert(object_get_personality(&obj) == PERSONALITY_WITCH &&
+                    (obj.flags & 0xffffffu) == 0x1234u,
+                    "personality roundtrip preserva flags baixas");
+        object_set_personality(&obj, PERSONALITY_COUNT);
+        test_assert(object_get_personality(&obj) == PERSONALITY_NONE,
+                    "personality invalida vira NONE");
+    }
+    {
+        int bloco[8], lido[8];
+        bloco[0] = (int)sizeof(bloco);
+        for (int i = 1; i < 8; i++) bloco[i] = i * 111;
+        FILE *fp = tmpfile();
+        int ok = fp && Save_WriteBlockA(bloco, fp) == 1;
+        if (fp) { rewind(fp); ok = ok && Save_ReadBlockA(lido, fp) == 1; }
+        test_assert(ok && memcmp(bloco, lido, sizeof(bloco)) == 0,
+                    "save bloco A roundtrip tamanho real");
+        int invalido[2] = {0, 1};
+        test_assert(fp && Save_WriteBlockB(invalido, fp) == 0,
+                    "save bloco tamanho invalido rejeitado");
+        if (fp) fclose(fp);
+    }
+
+    /* 14. Cleanup */
     fsm_shutdown();
     game_shutdown();
 

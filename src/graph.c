@@ -314,7 +314,7 @@ int graph_draw_text(const char *text, int x, int y, uint8_t r, uint8_t g, uint8_
 
 #ifdef BBB_SDL_STUB
     /* In stub mode, just return success without rendering */
-    (void)y;
+    (void)x; (void)y;
     (void)r;
     (void)g;
     (void)b;

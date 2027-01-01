@@ -201,16 +201,24 @@ void object_set_flags(Object *obj, uint32_t flags) {
  * Personality Operations (stub functions)
  */
 
+/* Rodada 34: personalidade guardada no byte alto de flags (bits 24-31),
+ * sem mudar o registro de 16 bytes nem o formato de save. Valores fora
+ * de PERSONALITY_COUNT voltam como PERSONALITY_NONE. */
+#define OBJECT_PERSONALITY_SHIFT 24
+#define OBJECT_PERSONALITY_MASK 0xff000000u
+
 PersonalityType object_get_personality(const Object *obj) {
-    /* TODO: Determine personality from object fields or class handle */
-    (void)obj;
-    return PERSONALITY_NONE;
+    if (!obj) return PERSONALITY_NONE;
+    uint32_t v = (obj->flags & OBJECT_PERSONALITY_MASK) >> OBJECT_PERSONALITY_SHIFT;
+    return v < (uint32_t)PERSONALITY_COUNT ? (PersonalityType)v : PERSONALITY_NONE;
 }
 
 void object_set_personality(Object *obj, PersonalityType personality) {
-    /* TODO: Store personality in object or class resource */
-    (void)obj;
-    (void)personality;
+    if (!obj) return;
+    if (personality < 0 || personality >= PERSONALITY_COUNT)
+        personality = PERSONALITY_NONE;
+    obj->flags = (obj->flags & ~OBJECT_PERSONALITY_MASK) |
+                 ((uint32_t)personality << OBJECT_PERSONALITY_SHIFT);
 }
 
 /*

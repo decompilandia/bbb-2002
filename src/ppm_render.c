@@ -18,14 +18,14 @@ static char g_last_path[512] = {0};
 /* Simple pattern generator for test frame */
 static uint8_t get_pixel_r(int x, int y, int width, int height)
 {
-    (void)width;
+    (void)y; (void)width;
     /* Gradient pattern */
     return (uint8_t)((x * 255) / (height > 0 ? height : 1));
 }
 
 static uint8_t get_pixel_g(int x, int y, int width, int height)
 {
-    (void)width;
+    (void)x; (void)width;
     /* Gradient pattern */
     return (uint8_t)((y * 255) / (height > 0 ? height : 1));
 }

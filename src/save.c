@@ -118,8 +118,10 @@ int Save_WriteBlockA(void *ptr, FILE *fp)
         return 0;
     }
     
-    /* Assume first field is size (simplified from original structure) */
-    size = 1024; /* Default size for stub implementation */
+    /* Rodada 34: primeiro int32 do bloco e o tamanho total (como a
+     * leitura ja assumia); invalido = erro, sem tamanho silencioso. */
+    size = *(int *)ptr;
+    if (size <= 0 || size > 65536) return 0;
     
     /* Write size prefix */
     if (!Save_Write(&size, sizeof(int), fp)) {
@@ -172,8 +174,8 @@ int Save_WriteBlockB(void *ptr, FILE *fp)
         return 0;
     }
     
-    /* Default size for stub */
-    size = 1024;
+    size = *(int *)ptr;
+    if (size <= 0 || size > 65536) return 0;
     
     /* Write size prefix */
     if (!Save_Write(&size, sizeof(int), fp)) {
