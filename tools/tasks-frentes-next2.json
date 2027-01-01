@@ -1,0 +1,58 @@
+[
+ {
+  "name": "f5-animacoes-acoes",
+  "outfile": "analysis/next2-f5-animacoes.md",
+  "input": "/home/hatch/workspace/bbb-2002/src/artwork.c",
+  "provider": "nemotron",
+  "brief": "Frente 5 do BBB 2002 (decompilacao fiel, DirectDraw 2D). Analise o codigo atual embutido e produza relatorio markdown em portugues com: 1) estado atual do que ja existe; 2) lacunas concretas rumo a jogavel fiel ao original (sem inventar textos/mecanicas: tudo deve vir de strings/manual/DAT do original, marque inferencias); 3) plano de implementacao em itens independentes, um dono por arquivo, com arquivos exatos a tocar; 4) testes de selftest sugeridos (asserts nomeados). Foco: animacoes de acao dos participantes usando a tabela de animacoes ja analisada (analysis/fidelidade-anim-mapa.md). Seja especifico com nomes de funcoes/structs do codigo embutido."
+ },
+ {
+  "name": "f7-paredes-portas",
+  "outfile": "analysis/next2-f7-paredes.md",
+  "input": "/home/hatch/workspace/bbb-2002/src/walk.c",
+  "provider": "beam",
+  "brief": "Frente 7 do BBB 2002 (decompilacao fiel, DirectDraw 2D). Analise o codigo atual embutido e produza relatorio markdown em portugues com: 1) estado atual do que ja existe; 2) lacunas concretas rumo a jogavel fiel ao original (sem inventar textos/mecanicas: tudo deve vir de strings/manual/DAT do original, marque inferencias); 3) plano de implementacao em itens independentes, um dono por arquivo, com arquivos exatos a tocar; 4) testes de selftest sugeridos (asserts nomeados). Foco: paredes com colisao e portas usando MAPS/TERRAIN do DAT como evidencia. Seja especifico com nomes de funcoes/structs do codigo embutido."
+ },
+ {
+  "name": "f8-save-janela",
+  "outfile": "analysis/next2-f8-save.md",
+  "input": "/home/hatch/workspace/bbb-2002/src/save.c",
+  "provider": "nemotron",
+  "brief": "Frente 8 do BBB 2002 (decompilacao fiel, DirectDraw 2D). Analise o codigo atual embutido e produza relatorio markdown em portugues com: 1) estado atual do que ja existe; 2) lacunas concretas rumo a jogavel fiel ao original (sem inventar textos/mecanicas: tudo deve vir de strings/manual/DAT do original, marque inferencias); 3) plano de implementacao em itens independentes, um dono por arquivo, com arquivos exatos a tocar; 4) testes de selftest sugeridos (asserts nomeados). Foco: save/load na janela SDL e Continuar fiel ao original. Seja especifico com nomes de funcoes/structs do codigo embutido."
+ },
+ {
+  "name": "f9-hud-fiel",
+  "outfile": "analysis/next2-f9-hud.md",
+  "input": "/home/hatch/workspace/bbb-2002/src/hud.c",
+  "provider": "beam",
+  "brief": "Frente 9 do BBB 2002 (decompilacao fiel, DirectDraw 2D). Analise o codigo atual embutido e produza relatorio markdown em portugues com: 1) estado atual do que ja existe; 2) lacunas concretas rumo a jogavel fiel ao original (sem inventar textos/mecanicas: tudo deve vir de strings/manual/DAT do original, marque inferencias); 3) plano de implementacao em itens independentes, um dono por arquivo, com arquivos exatos a tocar; 4) testes de selftest sugeridos (asserts nomeados). Foco: HUD fiel: foto do jogador e painel de acoes completo. Seja especifico com nomes de funcoes/structs do codigo embutido."
+ },
+ {
+  "name": "f10-prova-lider",
+  "outfile": "analysis/next2-f10-prova.md",
+  "input": "/home/hatch/workspace/bbb-2002/src/paredao_screen.c",
+  "provider": "nemotron",
+  "brief": "Frente 10 do BBB 2002 (decompilacao fiel, DirectDraw 2D). Analise o codigo atual embutido e produza relatorio markdown em portugues com: 1) estado atual do que ja existe; 2) lacunas concretas rumo a jogavel fiel ao original (sem inventar textos/mecanicas: tudo deve vir de strings/manual/DAT do original, marque inferencias); 3) plano de implementacao em itens independentes, um dono por arquivo, com arquivos exatos a tocar; 4) testes de selftest sugeridos (asserts nomeados). Foco: prova do lider: variantes e minijogos da prova. Seja especifico com nomes de funcoes/structs do codigo embutido."
+ },
+ {
+  "name": "f11-confessionario",
+  "outfile": "analysis/next2-f11-diario.md",
+  "input": "/home/hatch/workspace/bbb-2002/src/diary.c",
+  "provider": "beam",
+  "brief": "Frente 11 do BBB 2002 (decompilacao fiel, DirectDraw 2D). Analise o codigo atual embutido e produza relatorio markdown em portugues com: 1) estado atual do que ja existe; 2) lacunas concretas rumo a jogavel fiel ao original (sem inventar textos/mecanicas: tudo deve vir de strings/manual/DAT do original, marque inferencias); 3) plano de implementacao em itens independentes, um dono por arquivo, com arquivos exatos a tocar; 4) testes de selftest sugeridos (asserts nomeados). Foco: confessionario/diario com textos originais do DAT. Seja especifico com nomes de funcoes/structs do codigo embutido."
+ },
+ {
+  "name": "f12-portmaster",
+  "outfile": "analysis/next2-f12-portmaster.md",
+  "input": "/home/hatch/workspace/bbb-2002/src/main.c",
+  "provider": "nemotron",
+  "brief": "Frente 12 do BBB 2002 (decompilacao fiel, DirectDraw 2D). Analise o codigo atual embutido e produza relatorio markdown em portugues com: 1) estado atual do que ja existe; 2) lacunas concretas rumo a jogavel fiel ao original (sem inventar textos/mecanicas: tudo deve vir de strings/manual/DAT do original, marque inferencias); 3) plano de implementacao em itens independentes, um dono por arquivo, com arquivos exatos a tocar; 4) testes de selftest sugeridos (asserts nomeados). Foco: pacote PortMaster: launcher bbb2002.sh, dados e teste headless. Seja especifico com nomes de funcoes/structs do codigo embutido."
+ },
+ {
+  "name": "f13-android-touch",
+  "outfile": "analysis/next2-f13-android.md",
+  "input": "/home/hatch/workspace/bbb-2002/src/input.c",
+  "provider": "beam",
+  "brief": "Frente 13 do BBB 2002 (decompilacao fiel, DirectDraw 2D). Analise o codigo atual embutido e produza relatorio markdown em portugues com: 1) estado atual do que ja existe; 2) lacunas concretas rumo a jogavel fiel ao original (sem inventar textos/mecanicas: tudo deve vir de strings/manual/DAT do original, marque inferencias); 3) plano de implementacao em itens independentes, um dono por arquivo, com arquivos exatos a tocar; 4) testes de selftest sugeridos (asserts nomeados). Foco: build Android e touch fiel (portrait, alvos grandes). Seja especifico com nomes de funcoes/structs do codigo embutido."
+ }
+]
