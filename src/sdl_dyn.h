@@ -183,4 +183,14 @@ bool sdl_dyn_available(void);
 /* Get last error message */
 const char *sdl_dyn_last_error(void);
 
+/* Audio is independent of the old framebuffer bridge and of SDL headers.
+ * Opens signed little-endian 16-bit mono at the original 22050 Hz. SDL2
+ * performs device conversion internally; no SDL_mixer is loaded or linked. */
+bool sdl_dyn_audio_open(void (*callback)(void *, uint8_t *, int), void *userdata);
+void sdl_dyn_audio_close(void);
+void sdl_dyn_audio_lock(void);
+void sdl_dyn_audio_unlock(void);
+void sdl_dyn_audio_pause(bool paused);
+const char *sdl_dyn_audio_error(void);
+
 #endif /* BBB_SDL_DYN_H */

@@ -1,0 +1,194 @@
+[
+  {
+    "name": "Nakata",
+    "job": "Gerente de Hotel",
+    "age": 27,
+    "attributes": [
+      3,
+      2,
+      3,
+      4,
+      2,
+      3,
+      5,
+      2
+    ],
+    "types_offset": "0x50d"
+  },
+  {
+    "name": "Henrique",
+    "job": "Ator",
+    "age": 25,
+    "attributes": [
+      5,
+      3,
+      4,
+      3,
+      3,
+      1,
+      1,
+      4
+    ],
+    "types_offset": "0xa5b"
+  },
+  {
+    "name": "Marcão",
+    "job": "Personal Trainer",
+    "age": 24,
+    "attributes": [
+      3,
+      3,
+      2,
+      2,
+      5,
+      4,
+      4,
+      1
+    ],
+    "types_offset": "0xfa9"
+  },
+  {
+    "name": "Paulinho",
+    "job": "Jogador de Futebol",
+    "age": 23,
+    "attributes": [
+      1,
+      5,
+      1,
+      1,
+      4,
+      5,
+      2,
+      5
+    ],
+    "types_offset": "0x14f7"
+  },
+  {
+    "name": "Vítor",
+    "job": "Empresário",
+    "age": 24,
+    "attributes": [
+      2,
+      4,
+      5,
+      3,
+      1,
+      3,
+      3,
+      3
+    ],
+    "types_offset": "0x1a45"
+  },
+  {
+    "name": "Guga",
+    "job": "Estudante de Jornalismo",
+    "age": 21,
+    "attributes": [
+      4,
+      1,
+      3,
+      5,
+      3,
+      2,
+      3,
+      3
+    ],
+    "types_offset": "0x1f93"
+  },
+  {
+    "name": "Sheila",
+    "job": "Dançarina",
+    "age": 27,
+    "attributes": [
+      5,
+      2,
+      3,
+      1,
+      5,
+      4,
+      1,
+      3
+    ],
+    "types_offset": "0x24e1"
+  },
+  {
+    "name": "Ana Lúcia",
+    "job": "Escritora",
+    "age": 28,
+    "attributes": [
+      3,
+      4,
+      5,
+      2,
+      1,
+      1,
+      3,
+      5
+    ],
+    "types_offset": "0x2a2f"
+  },
+  {
+    "name": "Joana",
+    "job": "Advogada",
+    "age": 38,
+    "attributes": [
+      2,
+      3,
+      4,
+      3,
+      2,
+      3,
+      4,
+      3
+    ],
+    "types_offset": "0x2f7d"
+  },
+  {
+    "name": "Thayná",
+    "job": "Estilista",
+    "age": 23,
+    "attributes": [
+      1,
+      5,
+      3,
+      3,
+      3,
+      2,
+      3,
+      4
+    ],
+    "types_offset": "0x34cb"
+  },
+  {
+    "name": "Patrícia",
+    "job": "Modelo",
+    "age": 19,
+    "attributes": [
+      4,
+      1,
+      2,
+      5,
+      4,
+      5,
+      2,
+      1
+    ],
+    "types_offset": "0x3a19"
+  },
+  {
+    "name": "Natália",
+    "job": "Dentista",
+    "age": 25,
+    "attributes": [
+      3,
+      3,
+      1,
+      4,
+      3,
+      3,
+      5,
+      2
+    ],
+    "types_offset": "0x3f67"
+  }
+]

@@ -8,8 +8,108 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include <dlfcn.h>
 
 #include "sdl_dyn.h"
+
+/* Exact SDL2 SDL_AudioSpec ABI, kept separate from the optional video headers. */
+typedef struct {
+    int freq;
+    uint16_t format;
+    uint8_t channels, silence;
+    uint16_t samples, padding;
+    uint32_t size;
+    void (*callback)(void *, uint8_t *, int);
+    void *userdata;
+} DynAudioSpec;
+
+static struct {
+    void *library;
+    uint32_t device;
+    bool subsystem;
+    int (*init)(uint32_t);
+    void (*quit)(uint32_t);
+    uint32_t (*open)(const char *, int, const DynAudioSpec *, DynAudioSpec *, int);
+    void (*close)(uint32_t);
+    void (*pause)(uint32_t, int);
+    void (*lock)(uint32_t);
+    void (*unlock)(uint32_t);
+    const char *(*error)(void);
+} g_audio;
+static char audio_error[256];
+
+const char *sdl_dyn_audio_error(void) { return audio_error; }
+
+void sdl_dyn_audio_close(void)
+{
+    /* CloseAudioDevice waits for the callback before its banks can be freed. */
+    if (g_audio.device) g_audio.close(g_audio.device);
+    if (g_audio.subsystem) g_audio.quit(0x10);
+    if (g_audio.library) dlclose(g_audio.library);
+    memset(&g_audio, 0, sizeof g_audio);
+}
+
+bool sdl_dyn_audio_open(void (*callback)(void *, uint8_t *, int), void *userdata)
+{
+    if (g_audio.device) return true;
+    audio_error[0] = '\0';
+    if (!callback) {
+        snprintf(audio_error, sizeof audio_error, "callback de audio ausente");
+        return false;
+    }
+    g_audio.library = dlopen("libSDL2-2.0.so.0", RTLD_NOW | RTLD_LOCAL);
+    if (!g_audio.library)
+        g_audio.library = dlopen("libSDL2.so", RTLD_NOW | RTLD_LOCAL);
+    if (!g_audio.library) {
+        snprintf(audio_error, sizeof audio_error, "SDL2 runtime indisponivel");
+        return false;
+    }
+#define AUDIO_SYM(field, name) do { \
+    *(void **)(&g_audio.field) = dlsym(g_audio.library, name); \
+    if (!g_audio.field) { \
+        snprintf(audio_error, sizeof audio_error, "SDL2: simbolo ausente %s", name); \
+        goto fail; \
+    } \
+} while (0)
+    AUDIO_SYM(init, "SDL_InitSubSystem");
+    AUDIO_SYM(quit, "SDL_QuitSubSystem");
+    AUDIO_SYM(open, "SDL_OpenAudioDevice");
+    AUDIO_SYM(close, "SDL_CloseAudioDevice");
+    AUDIO_SYM(pause, "SDL_PauseAudioDevice");
+    AUDIO_SYM(lock, "SDL_LockAudioDevice");
+    AUDIO_SYM(unlock, "SDL_UnlockAudioDevice");
+    AUDIO_SYM(error, "SDL_GetError");
+#undef AUDIO_SYM
+    if (g_audio.init(0x10) != 0) goto sdl_fail;
+    g_audio.subsystem = true;
+    DynAudioSpec spec = {0};
+    spec.freq = 22050; spec.format = 0x8010; /* AUDIO_S16LSB */
+    spec.channels = 1; spec.samples = 1024;
+    spec.callback = callback; spec.userdata = userdata;
+    g_audio.device = g_audio.open(NULL, 0, &spec, NULL, 0);
+    if (!g_audio.device) goto sdl_fail;
+    return true; /* SDL opens paused; caller publishes its banks first. */
+sdl_fail:
+    snprintf(audio_error, sizeof audio_error, "%s", g_audio.error());
+fail:
+    sdl_dyn_audio_close();
+    return false;
+}
+
+void sdl_dyn_audio_lock(void)
+{
+    if (g_audio.device) g_audio.lock(g_audio.device);
+}
+
+void sdl_dyn_audio_unlock(void)
+{
+    if (g_audio.device) g_audio.unlock(g_audio.device);
+}
+
+void sdl_dyn_audio_pause(bool paused)
+{
+    if (g_audio.device) g_audio.pause(g_audio.device, paused ? 1 : 0);
+}
 
 #ifdef BBB_SDL_STUB
 /* Headless stub mode: no SDL2 available */

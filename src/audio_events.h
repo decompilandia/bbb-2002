@@ -23,6 +23,10 @@ typedef enum {
 
 /* Initialize audio event system (loads sound mapping) */
 bool audio_events_init(void);
+bool audio_events_start(void);
+bool audio_events_available(void);
+/* Original bank ID, or -1 where the original call site is unproven. */
+int audio_event_sound(int ev);
 
 /* Shutdown audio event system */
 void audio_events_shutdown(void);
@@ -39,5 +43,11 @@ void audio_events_set_enabled(bool enabled);
 #ifdef __cplusplus
 }
 #endif
+
+/* Bridge the existing main's legacy mixer lifecycle in both build modes.
+ * Include the old declarations first so these aliases cannot rewrite them. */
+#include "sound.h"
+#define sound_init() audio_events_start()
+#define sound_shutdown() audio_events_shutdown()
 
 #endif /* BBB_AUDIO_EVENTS_H */
