@@ -37,6 +37,15 @@ void autonomy_reset(void) {
     }
 }
 static bool valid(int id) { return id>=0 && id<game_get_state()->participant_count && game_is_participant_active(id); }
+static void notice(const char *msg) {
+    eventlog_add(game_get_day(),(int)(daycycle_get_time()/10+6)%24,msg);
+}
+static void abort_object(int id,const char *msg,Participant *p) {
+    Actor *a=&actors[id];
+    if(msg)notice(msg);
+    a->action=-1; a->moving=false; strcpy(a->fsm,"DEFAULT");
+    p->state=PARTICIPANT_STATE_ALIVE;
+}
 static void begin(int id,int action,int partner,int third,int x,int y) {
     Actor *a=&actors[id]; a->action=action; a->partner=partner; a->third=third;
     a->timer=0; a->resolved=false; a->moving=true;
@@ -53,6 +62,9 @@ static int low_need(int id,int action) {
     if(action==386 || action==387) { acceptance=60; motivation=25; hygiene=50; }
     if(action==381 || action==382)motivation=25;
     if(action==390 || action==392)hygiene=0;
+    /* 412/414 sao a via de recuperar Alimentacao (STRING 362); nao se
+     * bloqueia comer/roubar por fome baixa. */
+    if(action==412 || action==414)food=0;
     if(n->acceptance<acceptance)return 375;
     if(n->fun<motivation)return 376;
     if(n->sleep<energy)return 377;
@@ -104,7 +116,25 @@ bool autonomy_interact(int id,int partner,int action,int third) {
     begin(id,action,partner,third,p->x+12,p->y+8); return true;
 }
 void autonomy_object(int id,int action,int x,int y) {
-    if(valid(id) && action>=399 && action<=415)begin(id,action,-1,-1,x,y);
+    if(!valid(id) || action<399 || action>415)return;
+    Participant *p=game_get_participant(id);
+    /* STRINGS 466-468: mesa compartilhada de um unico preparo. */
+    if(action==408 && simulation_table_food()>=0) {
+        abort_object(id,simulation_table_busy_message(),p);
+        return;
+    }
+    if((action==412 || action==414) && simulation_table_food()<0) {
+        abort_object(id,simulation_table_message(),p);
+        return;
+    }
+    int reason=low_need(id,action);
+    if(reason) {
+        char msg[180];
+        snprintf(msg,sizeof msg,menu_get_string(reason),menu_get_string(action));
+        abort_object(id,msg,p);
+        return;
+    }
+    begin(id,action,-1,-1,x,y);
 }
 void autonomy_order(int id,int activity) {
     if(!valid(id)||activity<0||activity>4)return;
@@ -120,7 +150,10 @@ void autonomy_order(int id,int activity) {
     const RoomInfo *r=rooms_get(dest[activity]);
     int x=r->x+r->w/2,y=r->y+r->h/2;
     if(activity==4) { x=392+id%3*7; y=218+id%2*4; }
-    autonomy_object(id,defaults[activity],x,y);
+    int action=defaults[activity];
+    /* STRING 362: com fome, come o que houver na mesa ou prepara no fogao. */
+    if(activity==0 && simulation_table_food()<0) action=408;
+    autonomy_object(id,action,x,y);
 }
 int autonomy_social_chance(int id,int partner,int action) {
     if(!valid(id)||!valid(partner))return 0;
@@ -191,7 +224,7 @@ static void social_result(int id,Needs *n) {
         }
     }
     if(action==382 && yes) {
-        if(actors[target].last_chore==401)strcpy(a->fsm,"PRAISE_SWEEP");
+        if(actors[target].last_chore>=401 && actors[target].last_chore<=406)strcpy(a->fsm,"PRAISE_SWEEP");
         if(actors[target].last_chore==408)strcpy(a->fsm,"PRAISE_COOK");
     }
     /* Repeating the same action loses public appeal (STRINGS 367/368). */
@@ -208,19 +241,26 @@ static void object_effect(int id,Needs *n,float dt) {
     case 399: case 400:
         p->state=act==400?PARTICIPANT_STATE_SLEEPING:PARTICIPANT_STATE_ALIVE;
         strcpy(a->fsm,act==400?"SLEEP":"SIT"); needs_apply_sleep(n,dt*(act==400?7:3)*(simulation_trait(id)==4?1.2f:1)); break;
-    case 401:
+    case 401: case 403:
         p->state=PARTICIPANT_STATE_SWEEPING; strcpy(a->fsm,"SWEEPING");
         n->acceptance+=dt; n->fun-=dt*.2f; a->last_chore=act; break;
     case 407:
         p->state=PARTICIPANT_STATE_EXERCISE; strcpy(a->fsm,"EXERCISE");
         n->acceptance+=dt*.7f; needs_apply_fun(n,dt); n->sleep-=dt*.4f*(6-roster_attribute(id,ATTR_FITNESS)); break;
     case 408:
+        if(!a->resolved && !simulation_cook_table(id)) {
+            abort_object(id,simulation_table_busy_message(),p); return;
+        }
         p->state=PARTICIPANT_STATE_COOKING; strcpy(a->fsm,"COOKING");
         n->acceptance+=dt; a->last_chore=act; break;
     case 409: case 410: case 411:
         p->state=PARTICIPANT_STATE_BATH; strcpy(a->fsm,act==409?"WASH":act==410?"SHIT":"BATH");
         needs_apply_hygiene(n,dt*(5+roster_attribute(id,ATTR_HYGIENE))); break;
     case 412: case 414:
+        if(!a->resolved && !(act==414 ? simulation_steal_table(id)
+                                       : simulation_eat_table(id))) {
+            abort_object(id,simulation_table_message(),p); return;
+        }
         p->state=PARTICIPANT_STATE_EATING; strcpy(a->fsm,act==414?"STEAL":"EAT");
         needs_apply_eat(n,dt*7); break;
     case 413: strcpy(a->fsm,"CONFESS"); needs_apply_fun(n,dt*2); break;
@@ -234,8 +274,9 @@ static void object_effect(int id,Needs *n,float dt) {
         if(act==414 && simulation_leader()>=0) {
             relations_add_affinity(simulation_leader(),id,-15); witness(id,simulation_leader());
         }
-        if(act==408 || act==401)for(int j=0;j<12;j++)if(j!=id && valid(j))relations_add_affinity(j,id,2);
+        if(act==408 || act==401 || act==403)for(int j=0;j<12;j++)if(j!=id && valid(j))relations_add_affinity(j,id,2);
         log_action(id,"feito");
+        if(act==408)notice(simulation_table_message());
     }
 }
 void autonomy_actor_update(int id,Needs *n,float dt) {

@@ -28,6 +28,7 @@ static struct {
     unsigned seed;
     bool watching, final;
     int ranking[16];
+    int table_food; /* -1 sem comida; sinonimo de autor em STRINGS 466-468. */
     SimulationScreen screen;
     char message[180];
 } sim;
@@ -165,6 +166,7 @@ static void scheduled(DaycycleEvent ev, int day, DayPhase phase, void *user) {
 void simulation_init(unsigned seed) {
     srand(seed); memset(&sim,0,sizeof sim);
     sim.seed=seed; sim.leader=sim.indicated=sim.group=sim.eliminated=sim.winner=-1;
+    sim.table_food=-1;
     sim.week=1; sim.player=sim.selected=0; sim.player_vote=-1;
     game_start_new(); eventlog_init(); relations_init(); publicvote_init();
     GameState *g=game_get_state();
@@ -270,6 +272,44 @@ void simulation_auto(void) {
 SimulationScreen simulation_screen(void) { return sim.screen; }
 const char *simulation_message(void) { return sim.message; }
 Needs *simulation_needs(void) { return sim.needs; }
+/* STRINGS 466-468: um unico slot de comida preparada na mesa (sem contador
+ * %d nas strings; o estado e presenca + autor, inferencia marcada). */
+int simulation_table_food(void) { return sim.table_food; }
+bool simulation_cook_table(int actor) {
+    if(!initialized || actor<0 || actor>=GAME_MAX_PARTICIPANTS ||
+       !game_is_participant_active(actor) || sim.table_food>=0) return false;
+    sim.table_food=actor;
+    return true;
+}
+static bool take_table(void) {
+    if(!initialized || sim.table_food<0) return false;
+    sim.table_food=-1;
+    return true;
+}
+bool simulation_eat_table(int actor) {
+    if(actor<0 || actor>=GAME_MAX_PARTICIPANTS || !game_is_participant_active(actor)) return false;
+    return take_table();
+}
+bool simulation_steal_table(int actor) {
+    if(actor<0 || actor>=GAME_MAX_PARTICIPANTS || !game_is_participant_active(actor)) return false;
+    return take_table();
+}
+const char *simulation_table_message(void) {
+    static char buf[180];
+    GameState *g=game_get_state();
+    if(sim.table_food<0 || sim.table_food>=g->participant_count ||
+       !game_is_participant_active(sim.table_food))
+        snprintf(buf,sizeof buf,menu_get_string(468),"");
+    else
+        snprintf(buf,sizeof buf,menu_get_string(467),"",
+                 g->participants[sim.table_food].name);
+    return buf;
+}
+const char *simulation_table_busy_message(void) {
+    static char buf[180];
+    snprintf(buf,sizeof buf,menu_get_string(466),"");
+    return buf;
+}
 int simulation_stage(void) { return sim.stage; }
 int simulation_profile_game(void) { return profile_game_for(sim.seed, sim.player); }
 int simulation_profile_secret(void) { return profile_secret_for(sim.seed, sim.player); }
@@ -312,12 +352,15 @@ void simulation_load(FILE *fp) {
     bool ok=fread(&magic,4,1,fp)==1 && magic==0x53494d33 && fread(&size,4,1,fp)==1 && size==sizeof sim &&
         fread(&restored,sizeof restored,1,fp)==1 && fread(&rel,sizeof rel,1,fp)==1;
     if(ok && restored.screen>=0 && restored.screen<SIM_SCREEN_COUNT && restored.player>=0 && restored.player<12) {
+        if(restored.table_food < -1 || restored.table_food >= GAME_MAX_PARTICIPANTS)
+            restored.table_food=-1;
         sim=restored; *relations_get_state()=rel;
     } else {
         memset(&sim,0,sizeof sim); sim.seed=2002; sim.week=1;
         sim.player=game_get_state()->active_participant_id;
         if(sim.player<0 || sim.player>=12) sim.player=0;
         sim.leader=sim.indicated=sim.group=sim.eliminated=-1;
+        sim.table_food=-1;
         sim.watching=!game_is_participant_active(sim.player);
         for(int i=0;i<16;i++) { needs_init(&sim.needs[i]); sim.popularity[i]=50; sim.ball[i]=sim.trait[i]=i%12; }
         if(game_get_alive_count()==1) sim.screen=SIM_WINNER;

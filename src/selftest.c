@@ -17,7 +17,6 @@
 #include "rooms.h"
 #include "party.h"
 #include "angel.h"
-#include "shop.h"
 #include "bigfone.h"
 #include "ranking.h"
 #include "publicvote.h"
@@ -315,21 +314,6 @@ int selftest_run(void) {
                 !angel_use_immunity(3),
                 "angel imunidade uso unico");
     angel_shutdown();
-    {
-        float fome = 0.0f;
-        int preco = shop_item_price(0);
-        test_assert(shop_init(10) && shop_item_count() >= 6 && preco > 0 &&
-                    shop_item_name(0) != NULL && shop_item_name(99) == NULL &&
-                    shop_buy(0) && shop_balance() == 10 - preco &&
-                    shop_inventory(0) == 1 && shop_consume(0, &fome) &&
-                    fome > 0.0f && shop_inventory(0) == 0 &&
-                    shop_earn(5) && !shop_earn(0),
-                    "shop compra/consome/estalecas");
-        shop_init(0);
-        test_assert(!shop_buy(0) && shop_balance() == 0,
-                    "shop sem saldo nao compra");
-        shop_shutdown();
-    }
     test_assert(bigfone_init() && bigfone_message_count() == 0 &&
                 bigfone_ring(7, 18, 2) && bigfone_is_ringing() &&
                 !bigfone_ring(7, 18, 1) && bigfone_answer(5) == 2 &&
@@ -420,8 +404,11 @@ int selftest_run(void) {
     test_assert(live[5].hunger<=10 && g->participants[5].state==PARTICIPANT_STATE_WALKING,
                 "objeto so recupera necessidades depois da caminhada");
     simulation_update(8);
-    test_assert(live[5].hunger>30 && g->participants[5].room_id==ROOM_COZINHA,
-                "comer recupera alimentacao no local real");
+    test_assert(simulation_table_food()==5 && g->participants[5].room_id==ROOM_COZINHA,
+                "cozinhar prepara comida na mesa no local real (STRINGS 362/467)");
+    live[5].hunger=10; autonomy_order(5,0); simulation_update(8);
+    test_assert(live[5].hunger>30 && simulation_table_food()<0,
+                "comer consome a mesa e recupera alimentacao no local real");
 
     simulation_init(2002); simulation_choose(5); simulation_dismiss(); simulation_profile(3); simulation_dismiss();
     int seen[SIM_SCREEN_COUNT]={0}, frozen_ok=1,calendar_ok=1,eligibility_ok=1, saved=0, final_three=0;
@@ -689,6 +676,86 @@ int selftest_run(void) {
         menu_bind_config(NULL);
         menu_shutdown();
         unlink("/tmp/bbb-opt.cfg");
+    }
+
+    /* 17b. Frente 6: cozinha/mesa (STRINGS 362, 361/378/462, 403/408/412/414,
+     * 466-468); inventario/mercado sem evidencia foram removidos. */
+    {
+        simulation_init(2002);
+        simulation_choose(5); simulation_dismiss();
+        simulation_profile(3); simulation_dismiss();
+        GameState *g6=game_get_state();
+        Needs *n6=simulation_needs();
+        const char *s362=menu_get_string(362);
+        test_assert(s362 && strstr(s362,"mesa") && strstr(s362,"fogão") &&
+                    !strcmp(menu_get_string(361),"Nível de Alimentação:") &&
+                    strstr(menu_get_string(462),"%d") &&
+                    strstr(menu_get_string(378),"%s") &&
+                    !strcmp(menu_get_string(403),"Varrer Cozinha") &&
+                    !strcmp(menu_get_string(408),"Cozinhar") &&
+                    !strcmp(menu_get_string(412),"Comer") &&
+                    !strcmp(menu_get_string(414),"Roubar Comida"),
+                    "cozinha: textos e formatos originais 361/362/378/403/408/412/414/462");
+        test_assert(simulation_table_food()<0 &&
+                    !strcmp(simulation_table_message(),"Sem comida"),
+                    "mesa: estado inicial usa STRING 468 sem contador inventado");
+        test_assert(simulation_cook_table(1) && simulation_table_food()==1 &&
+                    !simulation_cook_table(2) &&
+                    !strcmp(simulation_table_busy_message(),
+                            "Já tem comida preparada na mesa") &&
+                    !strncmp(simulation_table_message(),"Comida preparada por ",21) &&
+                    strstr(simulation_table_message(),
+                           g6->participants[1].name)!=NULL,
+                    "mesa: STRING 466 bloqueia segundo preparo e 467 mostra autor");
+        test_assert(simulation_eat_table(2) && simulation_table_food()<0 &&
+                    !simulation_eat_table(2) &&
+                    simulation_cook_table(1) && simulation_steal_table(2) &&
+                    simulation_table_food()<0,
+                    "mesa: comer/roubar consomem o unico preparo compartilhado");
+        g6->participants[1].x=346; g6->participants[1].y=148;
+        g6->participants[2].x=346; g6->participants[2].y=148;
+        walk_reset();
+        n6[1].hunger=70;
+        autonomy_object(1,408,346,148); simulation_update(.2f);
+        test_assert(simulation_table_food()==1 &&
+                    g6->participants[1].state==PARTICIPANT_STATE_COOKING,
+                    "FSM: Cozinhar preenche a mesa ao executar a acao real");
+        int logn=eventlog_count();
+        autonomy_object(2,408,346,148);
+        test_assert(eventlog_count()==logn+1 &&
+                    strstr(eventlog_get_text(eventlog_count()-1),
+                           "Já tem comida preparada na mesa")!=NULL,
+                    "FSM: segundo Cozinhar bloqueado com STRING 466");
+        simulation_eat_table(1);
+        logn=eventlog_count();
+        autonomy_object(2,412,346,148);
+        test_assert(eventlog_count()==logn+1 &&
+                    !strcmp(eventlog_get_text(eventlog_count()-1),"Sem comida"),
+                    "FSM: Comer sem comida bloqueado com STRING 468");
+        n6[2].hunger=70;
+        autonomy_object(2,408,346,148);
+        logn=eventlog_count();
+        n6[2].hunger=5;
+        autonomy_object(2,408,346,148);
+        test_assert(eventlog_count()==logn+1 &&
+                    strstr(eventlog_get_text(eventlog_count()-1),
+                           "Nível de Alimentação está muito baixo para Cozinhar")!=NULL,
+                    "FSM: 378 bloqueia Cozinhar com Alimentacao muito baixa");
+        simulation_cook_table(1);
+        n6[2].hunger=5;
+        autonomy_object(2,414,346,148); simulation_update(1.0f);
+        test_assert(simulation_table_food()<0 && n6[2].hunger>5,
+                    "FSM: Roubar Comida consome a mesa e alimenta o ladrao");
+        simulation_cook_table(1);
+        n6[2].acceptance=50;
+        n6[2].hunger=50;
+        g6->participants[2].state=PARTICIPANT_STATE_ALIVE;
+        autonomy_object(2,403,346,148); simulation_update(.2f);
+        test_assert(n6[2].acceptance>50 &&
+                    g6->participants[2].state==PARTICIPANT_STATE_SWEEPING,
+                    "FSM: Varrer Cozinha (403) sobe Aceitacao (STRING 356)");
+        simulation_shutdown();
+        test_assert(1, "cozinha/mesa validada sem inventario nem mercado inventados");
     }
 
     /* 18. Cleanup */

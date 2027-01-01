@@ -18,6 +18,13 @@ void simulation_auto(void); /* Explicit policy for CLI/tests; never window input
 SimulationScreen simulation_screen(void);
 const char *simulation_message(void);
 Needs *simulation_needs(void);
+/* Cozinha/mesa: um unico slot compartilhado, inferido de STRINGS 466-468. */
+int simulation_table_food(void);       /* -1 = sem comida; senao autor */
+bool simulation_cook_table(int actor);
+bool simulation_eat_table(int actor);
+bool simulation_steal_table(int actor);
+const char *simulation_table_message(void);
+const char *simulation_table_busy_message(void);
 int simulation_stage(void);
 int simulation_profile_game(void);
 int simulation_profile_secret(void);

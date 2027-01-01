@@ -104,3 +104,50 @@ Implementar:
 
 ## 9. Advertência
 Nenhum offset, endereço, nome de função ou constante numérica foi inferido de bytes. Tudo baseado em IDs/textos. Inferências marcadas.
+
+## 10. Implementação entregue (Frente 6)
+
+Base: STRINGS 0–470 (`extracted/strings.txt` / `src/original_strings.h`).
+Nenhum texto, número ou constante de balanceamento novo foi inventado.
+
+### 10.1 Cozinha / mesa (implementado)
+- **STRING 466** `%sJá tem comida preparada na mesa`: bloqueia um segundo
+  preparo enquanto houver comida na mesa.
+- **STRING 467** `%sComida preparada por %s`: estado "comida presente",
+  com o nome do autor vindo de `game_get_state()->participants[id].name`.
+- **STRING 468** `%sSem comida`: estado vazio.
+- **STRING 362** regra literal: com fome, comer da mesa ou preparar no
+  fogão. `autonomy_order(id, 0)` escolhe `408 Cozinhar` quando a mesa está
+  vazia e `412 Comer` quando há comida.
+- **STRING 408 / 412 / 414**: `Cozinhar` preenche o slot compartilhado;
+  `Comer` e `Roubar Comida` consomem o slot e aplicam
+  `needs_apply_eat` (recuperação de Alimentação depois da caminhada).
+- **STRING 403**: `Varrer Cozinha` usa o mesmo caminho de limpeza (estado
+  `SWEEPING`, Aceitação sobe, conforme **356**).
+- **STRING 378** `Seu Nível de Alimentação está muito baixo para %s`:
+  `autonomy_object` aplica a validação existente `low_need`; `412/414`
+  ficam isentos do piso de fome (são a via de recuperar Alimentação).
+- **STRING 361 / 462** `Nível de Alimentação: %d`: formato inteiro
+  original preservado; nenhum limiar novo foi criado.
+- **Inferência marcada:** capacidade de **um** preparo por vez e consumo
+  do slot por `Comer`/`Roubar Comida` derivam de 466–468 (não há `%d` de
+  porções nas strings). O `%s` inicial de 466–468 foi preenchido com
+  string vazia para não inventar prefixo/cor.
+
+### 10.2 Inventário / Mercado (removidos)
+- Nenhuma string 0–470 contém item, posse, bolsa, loja, compra, preço ou
+  moeda (`analysis/fidelidade-cozinha.md` §2–§3).
+- `src/shop.c`/`src/shop.h` (rodada 40) continham 6 itens, preços e
+  "estalecas" sem evidência: eram **invenção**. Arquivos e teste
+  correspondente foram removidos; a única via de subtração de comida é
+  **414 `Roubar Comida`**, agora operando sobre o slot da mesa.
+
+### 10.3 Arquivos e verificação
+- `src/simulation.c/.h`: `table_food` (-1 vazio ou autor), API
+  `simulation_table_food/cook_table/eat_table/steal_table/table_message/
+  busy_message`; persistido no bloco de save (tamanho novo já validado).
+- `src/autonomy.c`: validação 466/468/378 em `autonomy_object`,
+  preenchimento/consumo no `object_effect`, 403 em `SWEEPING`.
+- `src/selftest.c`: seção 17b cobre textos 361/362/378/403/408/412/414/462,
+  estados 466–468, bloqueios, cozinha/comer/roubo/varredura; 102/102 PASS.
+- Build: `make` com `-Wall -Wextra` sem avisos; `./bbb --selftest` verde.
