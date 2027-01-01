@@ -10,6 +10,16 @@
 
 #ifdef BBB_SDL_STUB
 #include "sdl_stub.h"
+/* Keycodes SDL2 ausentes no stub (valores reais do SDL2) */
+#ifndef SDLK_SPACE
+#define SDLK_SPACE 32
+#define SDLK_PLUS 43
+#define SDLK_EQUALS 61
+#define SDLK_MINUS 45
+#define SDLK_p 112
+#define SDLK_F5 1073741886
+#define SDLK_F9 1073741890
+#endif
 #else
 #include <SDL2/SDL.h>
 #endif
@@ -26,11 +36,125 @@
 #include "house_input.h"
 #include "hud.h"
 #include "selftest.h"
+#include "walk.h"
+#include "autonomy.h"
+#include "relations.h"
+#include "daycycle.h"
+#include "prova.h"
+#include "eventlog.h"
+#include "config.h"
+#include "screenshot.h"
+#include "audio_events.h"
+#include "paredao_screen.h"
+#include "save.h"
+#include "window.h"
+#include <stdarg.h>
 
 /* Global state equivalents from decomp */
 static SDL_Window *g_window = NULL;
 static SDL_Renderer *g_renderer = NULL;
 static bool g_running = true;
+
+/* ---- Rodada 32: modulos da r31 ligados ao loop jogavel ---- */
+static Config g_config;
+static int g_leader = -1;              /* lider da semana (prova) */
+static int g_week = 1;
+static long g_tick = 0;
+static bool g_window_mode = false;      /* true so no loop SDL real */
+static Needs g_needs[GAME_MAX_PARTICIPANTS];
+
+static void log_event(const char *fmt, ...)
+{
+    char buf[192]; va_list ap; va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap); va_end(ap);
+    GameState *gs = game_get_state();
+    eventlog_add(gs ? gs->current_day : 0,
+                 (int)(daycycle_get_time() * 24.0f) % 24, buf);
+    printf("[BBB] %s\n", buf);
+}
+
+static void on_daycycle_event(DaycycleEvent ev, int day, DayPhase phase, void *ud)
+{
+    (void)phase; (void)ud;
+    GameState *gs = game_get_state();
+    switch (ev) {
+    case DAYCYCLE_EVENT_LEADER_CHALLENGE: {
+        int w = prova_run(2002u + (uint32_t)g_week * 97u, !g_window_mode);
+        if (w >= 0 && gs && w < gs->participant_count &&
+            game_is_participant_active(w)) {
+            g_leader = w;
+            log_event("Dia %d: %s venceu a prova do lider",
+                      day, gs->participants[w].name);
+        }
+        break; }
+    case DAYCYCLE_EVENT_NOMINATION:
+        log_event("Dia %d: indicacao ao paredao", day); break;
+    case DAYCYCLE_EVENT_PAREDAO:
+        audio_event(AUDIO_EV_PAREDAO_FORMED);
+        log_event("Dia %d: paredao formado", day); break;
+    case DAYCYCLE_EVENT_ELIMINATION:
+        audio_event(AUDIO_EV_ELIMINATION);
+        log_event("Dia %d: eliminacao", day); break;
+    default: break;
+    }
+}
+
+/* Afinidades iniciais deterministicas (seed ja semeada pelo chamador). */
+static void seed_relations(void)
+{
+    GameState *gs = game_get_state();
+    relations_reset();
+    if (!gs) return;
+    for (int i = 0; i < gs->participant_count; i++)
+        for (int j = i + 1; j < gs->participant_count; j++)
+            relations_set_affinity(i, j, (rand() % 61) - 30);
+}
+
+static void modules_init(void)
+{
+    config_defaults(&g_config);
+    config_load(&g_config, "bbb.cfg");   /* defaults se nao existir */
+    relations_init();
+    daycycle_init();
+    daycycle_register_callback(on_daycycle_event, NULL);
+    eventlog_init();
+#ifndef BBB_SDL_STUB
+    audio_events_init();   /* stub: audio_event vira no-op silencioso */
+#endif
+    audio_events_set_volume(g_config.volume * 128 / 100);
+    house_input_init();
+    hud_init();
+    screenshot_init("");
+    for (int i = 0; i < GAME_MAX_PARTICIPANTS; i++) needs_init(&g_needs[i]);
+    g_leader = -1; g_week = 1; g_tick = 0;
+}
+
+static void modules_shutdown(void)
+{
+    config_save(&g_config, "bbb.cfg");
+    audio_events_shutdown();
+    eventlog_shutdown();
+    daycycle_shutdown();
+    relations_shutdown();
+    house_input_shutdown();
+    hud_shutdown();
+}
+
+/* Conversas do dia: afinidade sobe entre pares vivos sorteados. */
+static void daily_conversations(int pairs)
+{
+    GameState *gs = game_get_state();
+    if (!gs) return;
+    for (int k = 0; k < pairs; k++) {
+        int a = rand() % gs->participant_count;
+        int b = rand() % gs->participant_count;
+        if (a == b || !game_is_participant_active(a) ||
+            !game_is_participant_active(b)) continue;
+        relations_conversation(a, b, RELATIONS_CONVERSATION_DELTA);
+        if (relations_get_affinity(a, b) >= RELATIONS_ALLIANCE_THRESHOLD)
+            relations_form_alliance(a, b);
+    }
+}
 
 /* Config constants from [CONST] section */
 #define WINDOW_TITLE "Big Brother Brasil"
@@ -57,12 +181,15 @@ static void print_usage(const char *prog)
     printf("  --play [N]      joga N ticks headless (padrao 700): casa, participantes,\n");
     printf("                  necessidades e paredao a cada 7 dias\n");
     printf("  --season [seed] temporada completa ate o vencedor (seed padrao 2002)\n");
+    printf("  --screenshot [arquivo]  captura PPM da casa (headless)\n");
+    printf("  --selftest      testes headless (rc0 se passar)\n");
     printf("  --ajuda         tela de ajuda\n");
     printf("  --creditos      tela de creditos\n");
     printf("Sem opcoes: janela SDL (ou teste headless no build BBB_SDL_STUB).\n");
 }
 
-/* Um paredao: lider indica, casa vota, eliminado sai. Retorna id ou -1. */
+/* Um paredao: lider (prova) indica quem menos gosta, casa vota por
+ * afinidade (relations), eliminado sai. Retorna id ou -1. */
 static int run_paredao(int week)
 {
     GameState *gs = game_get_state();
@@ -70,9 +197,22 @@ static int run_paredao(int week)
     for (int i = 0; i < gs->participant_count; i++)
         if (game_is_participant_active(i)) alive[n++] = i;
     if (n < 2) return -1;
+    daily_conversations(6);
     if (n == 2) { nom[0] = alive[0]; nom[1] = alive[1]; nn = 2; }
     else {
-        leader = alive[rand() % n];
+        /* Prova nova toda semana: lider nao fica fixo. */
+        leader = prova_run(2002u + (uint32_t)week * 7919u, !g_window_mode);
+        if (leader < 0 || leader >= gs->participant_count ||
+            !game_is_participant_active(leader)) leader = alive[rand() % n];
+        g_leader = leader;
+        /* Indicacao do lider: menor afinidade entre os vivos. */
+        int indicado = -1, pior = 1000;
+        for (int i = 0; i < n; i++) {
+            if (alive[i] == leader) continue;
+            int af = relations_get_affinity(leader, alive[i]);
+            if (af < pior) { pior = af; indicado = alive[i]; }
+        }
+        nom[nn++] = indicado;
         while (nn < 3 && nn < n - 1) {
             int c = alive[rand() % n], dup = 0;
             if (c == leader) continue;
@@ -81,21 +221,38 @@ static int run_paredao(int week)
         }
     }
     game_start_voting(nom[0], nom[1], nn > 2 ? nom[2] : -1);
-    for (int i = 0; i < n; i++) game_cast_vote(alive[i], nom[rand() % nn]);
+    audio_event(AUDIO_EV_PAREDAO_FORMED);
+    for (int i = 0; i < n; i++) {
+        int voto = relations_vote_paredao(alive[i], nom, nn);
+        int ok = 0;
+        for (int k = 0; k < nn; k++) if (voto == nom[k]) ok = 1;
+        if (!ok || voto == alive[i]) voto = nom[rand() % nn];
+        game_cast_vote(alive[i], voto);
+        audio_event(AUDIO_EV_VOTE_CAST);
+    }
     int elim = game_resolve_elimination();
-    printf("[BBB] Semana %d: Lider=%s Paredao=%s/%s%s%s Eliminado=%s\n", week,
+    log_event("Semana %d: Lider=%s Paredao=%s/%s%s%s Eliminado=%s", week,
            leader >= 0 ? gs->participants[leader].name : "Final",
            gs->participants[nom[0]].name, gs->participants[nom[1]].name,
            nn > 2 ? "/" : "", nn > 2 ? gs->participants[nom[2]].name : "",
            elim >= 0 ? gs->participants[elim].name : "?");
-    if (elim >= 0) game_remove_participant(elim);
+    if (elim >= 0) {
+        audio_event(AUDIO_EV_ELIMINATION);
+        game_remove_participant(elim);
+        if (elim == g_leader) g_leader = -1;
+    }
+#ifndef BBB_SDL_STUB
+    if (g_window_mode) paredao_screen_show();  /* clique/tecla avanca */
+#endif
     return elim;
 }
 
 static int run_season(unsigned seed)
 {
     srand(seed);
+    modules_init();
     game_start_new();
+    seed_relations();
     printf("[BBB] TEMPORADA COMPLETA (seed %u, %d participantes)\n",
            seed, game_get_alive_count());
     int week = 1;
@@ -105,6 +262,9 @@ static int run_season(unsigned seed)
         if (game_is_participant_active(i))
             printf("[BBB] VENCEDOR: %s\n", gs->participants[i].name);
     int ok = game_get_alive_count() == 1;
+    if (ok) audio_event(AUDIO_EV_WINNER);
+    eventlog_dump("eventos-temporada.txt");
+    modules_shutdown();
     game_shutdown();
     return ok ? 0 : 1;
 }
@@ -114,7 +274,9 @@ static int run_play(int ticks)
     if (ticks <= 0) ticks = 700;
     srand(2002);
     fsm_init();
+    modules_init();
     game_start_new();
+    seed_relations();
     GameState *gs = game_get_state();
     Needs needs[GAME_MAX_PARTICIPANTS];
     for (int i = 0; i < gs->participant_count; i++) {
@@ -128,18 +290,29 @@ static int run_play(int ticks)
     int step = ticks / 10; if (step < 1) step = 1;
     for (int t = 1; t <= ticks && game_get_alive_count() > 1; t++) {
         fsm_update(1.0f / 60.0f);
-        game_update(1.0f / 60.0f);
+        /* daycycle e o relogio unico (game_update brigaria pelo day_tick):
+         * 4.8s/tick => 1 dia a cada 50 ticks, como o relogio antigo. */
+        daycycle_update(4.8f);
+        g_tick++;
+        if (t % 60 == 0) {              /* ordens de passeio + conversas */
+            daily_conversations(3);
+            for (int i = 0; i < gs->participant_count; i++)
+                if (game_is_participant_active(i))
+                    walk_order(i, 40 + rand() % 560, 60 + rand() % 380);
+        }
+        walk_update(1.0f / 10.0f);
+        if (gs->active_participant_id >= 0 &&
+            gs->active_participant_id < gs->participant_count)
+            autonomy_update(&g_needs[gs->active_participant_id], 0.05f);
         for (int i = 0; i < gs->participant_count; i++) {
             if (!game_is_participant_active(i)) continue;
             needs_update(&needs[i], 0.05f);
+            g_needs[i] = needs[i];
             if (needs[i].hunger < NEED_LOW) needs_apply_eat(&needs[i], 40.0f);
             if (needs[i].sleep < NEED_LOW) needs_apply_sleep(&needs[i], 50.0f);
-            Participant *p = &gs->participants[i];
-            p->x += (rand() % 5) - 2; p->y += (rand() % 5) - 2;
-            if (p->x < 0) p->x = 0; if (p->x > 639) p->x = 639;
-            if (p->y < 0) p->y = 0; if (p->y > 479) p->y = 479;
         }
-        if (game_is_paredao_day() && gs->current_day != last_paredao_day) {
+        if (game_is_paredao_day() && game_get_alive_count() > 2 &&
+            gs->current_day - last_paredao_day >= 7) {
             last_paredao_day = gs->current_day;
             run_paredao(week++);
         }
@@ -150,8 +323,12 @@ static int run_play(int ticks)
                    game_get_alive_count(),
                    gs->participants[0].x, gs->participants[0].y);
     }
-    printf("[BBB] PLAY fim: dia %d, %d vivos\n",
-           gs->current_day, game_get_alive_count());
+    printf("[BBB] PLAY fim: dia %d, %d vivos, lider %s, eventos %d\n",
+           gs->current_day, game_get_alive_count(),
+           g_leader >= 0 ? gs->participants[g_leader].name : "-",
+           eventlog_count());
+    eventlog_dump("eventos-play.txt");
+    modules_shutdown();
     game_shutdown();
     fsm_shutdown();
     return 0;
@@ -175,6 +352,22 @@ int main(int argc, char *argv[])
         } else if (!strcmp(argv[i], "--play")) {
             int n = (i + 1 < argc && argv[i+1][0] != '-') ? atoi(argv[++i]) : 700;
             return run_play(n);
+        } else if (!strcmp(argv[i], "--screenshot")) {
+            const char *path = (i + 1 < argc && argv[i+1][0] != '-')
+                             ? argv[++i] : "bbb-casa.ppm";
+            modules_init();
+            game_start_new();
+            seed_relations();
+            window_init();
+            house_render_frame();
+            hud_render(-1);
+            eventlog_render_last(8, 400, 5, 0xFFFF);
+            int ok = screenshot_capture_path(path);
+            printf("[BBB] screenshot %s: %s\n", path, ok ? "ok" : "falhou");
+            window_shutdown();
+            modules_shutdown();
+            game_shutdown();
+            return ok ? 0 : 1;
         } else if (!strcmp(argv[i], "--selftest")) {
             return selftest_run();
         } else if (!strcmp(argv[i], "--season")) {
@@ -306,6 +499,9 @@ static bool init_systems(const char *dat_path)
         return false;
     }
     printf("[INIT] Game system initialized\n");
+    modules_init();
+    seed_relations();
+    g_window_mode = true;
 
     printf("[INIT] All systems ready, entering main loop\n");
     return true;
@@ -314,6 +510,7 @@ static bool init_systems(const char *dat_path)
 static void shutdown_systems(void)
 {
     printf("[SHUTDOWN] Cleaning up systems\n");
+    modules_shutdown();
     game_shutdown();
     menu_shutdown();
     fsm_shutdown();
@@ -338,18 +535,29 @@ static void main_loop(void)
             handle_event(&event);
         }
 
-        /* FSM update (equivalent to FSM dispatch) */
-        fsm_update(dt);
-
-        /* Menu and game update */
-        menu_update(dt);
-        game_update(dt);
+        float gdt = dt * (float)g_config.game_speed;
+        GameState *gs = game_get_state();
+        if (!gs || !gs->paused) {
+            fsm_update(gdt);
+            menu_update(gdt);
+            daycycle_update(gdt);   /* relogio unico: dia de 240s x velocidade */
+            walk_update(gdt);   /* movimento real; house_input so seleciona/conversa */
+            if (gs && gs->active_participant_id >= 0 &&
+                gs->active_participant_id < gs->participant_count) {
+                int a = gs->active_participant_id;
+                needs_update(&g_needs[a], gdt * 0.05f);
+                autonomy_update(&g_needs[a], gdt);
+            }
+            g_tick++;
+            if (g_tick % 600 == 0) daily_conversations(2);
+        }
 
         /* Render frame */
         SDL_RenderClear(g_renderer);
         graph_render();
         house_render_frame();
         hud_render(house_input_selected() ? house_input_selected()->id : -1);
+        eventlog_render_last(8, 400, 5, 0xFFFF);
         menu_render();
         SDL_RenderPresent(g_renderer);
 
@@ -374,6 +582,32 @@ static void handle_event(const SDL_Event *event)
         case SDLK_ESCAPE:
             g_running = false;
             break;
+        case SDLK_SPACE: {
+            GameState *gs = game_get_state();
+            if (gs) gs->paused = !gs->paused;
+            log_event(gs && gs->paused ? "Pausado" : "Retomado");
+            break; }
+        case SDLK_PLUS: case SDLK_EQUALS:
+            if (g_config.game_speed < 10) g_config.game_speed++;
+            log_event("Velocidade %dx", g_config.game_speed);
+            break;
+        case SDLK_MINUS:
+            if (g_config.game_speed > 1) g_config.game_speed--;
+            log_event("Velocidade %dx", g_config.game_speed);
+            break;
+        case SDLK_F5:
+            log_event(Save_Save("bbb_save.sav") == 1
+                      ? "Jogo salvo (F5)" : "Falha ao salvar");
+            break;
+        case SDLK_F9:
+            log_event(Save_Load("bbb_save.sav") == 1
+                      ? "Jogo carregado (F9)" : "Sem save para carregar");
+            break;
+        case SDLK_p: {
+            GameState *gs = game_get_state();
+            int ok = screenshot_capture(gs ? gs->current_day : 0, (int)g_tick);
+            log_event(ok ? "Screenshot salvo" : "Screenshot falhou");
+            break; }
         default:
             fsm_handle_key(event->key.keysym.sym);
             menu_handle_key(event->key.keysym.sym);
@@ -386,7 +620,34 @@ static void handle_event(const SDL_Event *event)
         {
             bool pressed = (event->type == SDL_MOUSEBUTTONDOWN);
             fsm_handle_mouse(event->button.x, event->button.y, pressed);
-            if (pressed) house_input_click(event->button.x, event->button.y);
+            if (pressed) {
+                audio_event(AUDIO_EV_CLICK);
+                Participant *sel = house_input_selected();
+                house_input_click(event->button.x, event->button.y);
+                /* Segundo clique no chao: ordem de andar via walk;
+                 * em outro participante: conversa sobe afinidade. */
+                Participant *now = house_input_selected();
+                if (sel && !now) {
+                    GameState *gs = game_get_state();
+                    int near = -1;
+                    for (int i = 0; gs && i < gs->participant_count; i++) {
+                        Participant *q = &gs->participants[i];
+                        int dx = q->x - event->button.x, dy = q->y - event->button.y;
+                        if (q != sel && q->state != PARTICIPANT_STATE_ELIMINATED &&
+                            dx*dx + dy*dy <= 24*24) near = i;
+                    }
+                    if (near >= 0) {
+                        relations_conversation(sel->id, near,
+                                               RELATIONS_CONVERSATION_DELTA);
+                        log_event("%s conversa com %s", sel->name,
+                                  gs->participants[near].name);
+                    } else {
+                        walk_order(sel->id, event->button.x, event->button.y);
+                        log_event("%s vai para (%d,%d)", sel->name,
+                                  event->button.x, event->button.y);
+                    }
+                }
+            }
             menu_handle_mouse(event->button.x, event->button.y, pressed);
         }
         break;

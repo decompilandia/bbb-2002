@@ -1,0 +1,114 @@
+[
+ {
+  "provider": "nemotron",
+  "slug": "ligar-daycycle-prova",
+  "seconds": 9.7,
+  "chars": 2038,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "ligar-relations-votacao",
+  "seconds": 14.7,
+  "chars": 2318,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "ligar-walk-autonomy",
+  "seconds": 13.2,
+  "chars": 2017,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "ligar-paredao-screen",
+  "seconds": 17.3,
+  "chars": 2790,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "ligar-audio-eventos",
+  "seconds": 8.2,
+  "chars": 1263,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "ligar-eventlog-hud",
+  "seconds": 15.5,
+  "chars": 5118,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "ligar-config-teclas",
+  "seconds": 10.7,
+  "chars": 1886,
+  "error": null
+ },
+ {
+  "provider": "nemotron",
+  "slug": "selftest-integracao",
+  "seconds": 14.8,
+  "chars": 4866,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "play-headless-integrado",
+  "seconds": 71.1,
+  "chars": 8501,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "season-integrado",
+  "seconds": 65.2,
+  "chars": 8034,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "mouse-ordens-walk",
+  "seconds": 37.0,
+  "chars": 2722,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "hud-dia-hora-lider",
+  "seconds": 48.8,
+  "chars": 3677,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "save-modulos",
+  "seconds": 79.5,
+  "chars": 5542,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "screenshot-tecla",
+  "seconds": 57.0,
+  "chars": 5535,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "menu-jogar-continuar",
+  "seconds": 65.8,
+  "chars": 7333,
+  "error": null
+ },
+ {
+  "provider": "beam",
+  "slug": "balance-necessidades",
+  "seconds": 55.8,
+  "chars": 7900,
+  "error": null
+ }
+]

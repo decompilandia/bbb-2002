@@ -4,6 +4,7 @@
  */
 
 #include "save.h"
+#include "game.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -23,7 +24,7 @@ int Save_MakeFilename(char *buffer, size_t bufsize, const char *directory)
         return 0;
     }
     
-    len = snprintf(buffer, bufsize, "%s\\Savegame.sav", directory);
+    len = snprintf(buffer, bufsize, "%s/Savegame.sav", directory);
     if (len < 0 || (size_t)len >= bufsize) {
         return 0;
     }
@@ -219,142 +220,120 @@ int Save_WriteShortInt(void *ptr, FILE *fp)
 }
 
 /*******************************************************************************
- * Save_Load - Load complete savegame from file
- * Matches BBB_LoadSavegame at 004217b0
+ * Save_Load / Save_Save - estado real do jogo (rodada 32)
+ * Formato: magic + global(136) + metaA(52) + metaB(52) + agentes
+ * (id int16 + 64 bytes: nome[32], state, room, x, y, flags, dias,
+ *  votos, stamina, social). Retorna 1 sucesso, 0 falha.
  ******************************************************************************/
-int Save_Load(const char *filename)
-{
-    FILE *fp;
-    uint32_t magic;
-    uint8_t global_state[SAVE_GLOBAL_STATE_SIZE];
-    uint8_t obj_meta_a[SAVE_OBJ_META_A_SIZE];
-    uint8_t obj_meta_b[SAVE_OBJ_META_B_SIZE];
-    int i;
-    
-    if (!filename) {
-        return 0;
-    }
-    
-    fp = fopen(filename, "rb");
-    if (!fp) {
-        return 0;
-    }
-    
-    /* Read magic number */
-    if (!Save_Read(&magic, sizeof(uint32_t), fp)) {
-        fclose(fp);
-        return 0;
-    }
-    
-    if (magic != save_magic) {
-        fclose(fp);
-        return 0;
-    }
-    
-    /* Read global state (0x88 bytes) */
-    if (!Save_Read(global_state, SAVE_GLOBAL_STATE_SIZE, fp)) {
-        fclose(fp);
-        return 0;
-    }
-    
-    /* Read object metadata A (0x34 bytes) */
-    if (!Save_Read(obj_meta_a, SAVE_OBJ_META_A_SIZE, fp)) {
-        fclose(fp);
-        return 0;
-    }
-    
-    /* Read object metadata B (0x34 bytes) */
-    if (!Save_Read(obj_meta_b, SAVE_OBJ_META_B_SIZE, fp)) {
-        fclose(fp);
-        return 0;
-    }
-    
-    /* Read dynamic blocks (agent data, up to 13 agents) */
-    for (i = 0; i < SAVE_MAX_AGENTS; i++) {
-        uint8_t agent_data[64];
-        int16_t agent_id;
-        
-        /* Read agent ID */
-        if (!Save_ReadShortInt(&agent_id, fp)) {
-            break; /* End of agent data */
-        }
-        
-        /* Read agent-specific data */
-        if (!Save_Read(agent_data, sizeof(agent_data), fp)) {
-            fclose(fp);
-            return 0;
-        }
-        
-        /* Process agent data here (stub - no actual game state to populate) */
-        (void)agent_data; /* Suppress unused warning */
-    }
-    
-    fclose(fp);
-    return 1;
-}
+static void put32(uint8_t *b, int off, int32_t v) { memcpy(b+off, &v, 4); }
+static int32_t get32(const uint8_t *b, int off) { int32_t v; memcpy(&v, b+off, 4); return v; }
 
-/*******************************************************************************
- * Save_Save - Write complete savegame to file
- ******************************************************************************/
 int Save_Save(const char *filename)
 {
-    FILE *fp;
+    GameState *gs = game_get_state();
+    if (!filename || !gs || gs->participant_count <= 0) return 0;
+    FILE *fp = fopen(filename, "wb");
+    if (!fp) return 0;
     uint8_t global_state[SAVE_GLOBAL_STATE_SIZE] = {0};
-    uint8_t obj_meta_a[SAVE_OBJ_META_A_SIZE] = {0};
-    uint8_t obj_meta_b[SAVE_OBJ_META_B_SIZE] = {0};
-    int i;
-    
-    if (!filename) {
-        return 0;
+    uint8_t meta[SAVE_OBJ_META_A_SIZE] = {0};
+    put32(global_state, 0, gs->current_day);
+    put32(global_state, 4, (int32_t)gs->current_phase);
+    put32(global_state, 8, gs->day_tick);
+    put32(global_state, 12, gs->participant_count);
+    put32(global_state, 16, gs->active_participant_id);
+    put32(global_state, 20, gs->voting.nominees[0]);
+    put32(global_state, 24, gs->voting.nominees[1]);
+    put32(global_state, 28, gs->voting.nominees[2]);
+    put32(global_state, 32, gs->voting.nominee_count);
+    put32(global_state, 36, gs->voting.votes_cast);
+    put32(global_state, 40, gs->voting.elimination_active ? 1 : 0);
+    put32(global_state, 44, (int32_t)gs->game_flags);
+    put32(global_state, 48, gs->paused ? 1 : 0);
+    int ok = Save_Write(&save_magic, sizeof(uint32_t), fp) &&
+             Save_Write(global_state, sizeof(global_state), fp) &&
+             Save_Write(meta, SAVE_OBJ_META_A_SIZE, fp) &&
+             Save_Write(meta, SAVE_OBJ_META_B_SIZE, fp);
+    for (int i = 0; ok && i < gs->participant_count; i++) {
+        Participant *pt = &gs->participants[i];
+        uint8_t agent[64] = {0};
+        int16_t id = (int16_t)pt->id;
+        memcpy(agent, pt->name, 32);
+        put32(agent, 32, (int32_t)pt->state);
+        put32(agent, 36, pt->room_id);
+        put32(agent, 40, pt->x);
+        put32(agent, 44, pt->y);
+        put32(agent, 48, (int32_t)pt->flags);
+        put32(agent, 52, pt->days_in_game);
+        put32(agent, 56, pt->votes_received);
+        agent[60] = pt->stamina;
+        agent[61] = pt->social;
+        ok = Save_WriteShortInt(&id, fp) && Save_Write(agent, sizeof(agent), fp);
     }
-    
-    fp = fopen(filename, "wb");
-    if (!fp) {
-        return 0;
-    }
-    
-    /* Write magic number */
-    if (!Save_Write(&save_magic, sizeof(uint32_t), fp)) {
-        fclose(fp);
-        return 0;
-    }
-    
-    /* Write global state (0x88 bytes) */
-    if (!Save_Write(global_state, SAVE_GLOBAL_STATE_SIZE, fp)) {
-        fclose(fp);
-        return 0;
-    }
-    
-    /* Write object metadata A (0x34 bytes) */
-    if (!Save_Write(obj_meta_a, SAVE_OBJ_META_A_SIZE, fp)) {
-        fclose(fp);
-        return 0;
-    }
-    
-    /* Write object metadata B (0x34 bytes) */
-    if (!Save_Write(obj_meta_b, SAVE_OBJ_META_B_SIZE, fp)) {
-        fclose(fp);
-        return 0;
-    }
-    
-    /* Write placeholder agent data (13 agents) */
-    for (i = 0; i < SAVE_MAX_AGENTS; i++) {
-        int16_t agent_id = (int16_t)i;
-        uint8_t agent_data[64] = {0};
-        
-        /* Write agent ID */
-        if (!Save_WriteShortInt(&agent_id, fp)) {
-            fclose(fp);
-            return 0;
-        }
-        
-        /* Write agent-specific data */
-        if (!Save_Write(agent_data, sizeof(agent_data), fp)) {
-            fclose(fp);
-            return 0;
-        }
-    }
-    
     fclose(fp);
+    return ok ? 1 : 0;
+}
+
+int Save_Load(const char *filename)
+{
+    if (!filename) return 0;
+    FILE *fp = fopen(filename, "rb");
+    if (!fp) return 0;
+    uint32_t magic;
+    uint8_t global_state[SAVE_GLOBAL_STATE_SIZE];
+    uint8_t meta_a[SAVE_OBJ_META_A_SIZE];
+    uint8_t meta_b[SAVE_OBJ_META_B_SIZE];
+    if (!Save_Read(&magic, sizeof(uint32_t), fp) || magic != save_magic ||
+        !Save_Read(global_state, sizeof(global_state), fp) ||
+        !Save_Read(meta_a, sizeof(meta_a), fp) ||
+        !Save_Read(meta_b, sizeof(meta_b), fp)) {
+        fclose(fp);
+        return 0;
+    }
+    GameState tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    tmp.current_day = get32(global_state, 0);
+    tmp.current_phase = (DayPhase)get32(global_state, 4);
+    tmp.day_tick = get32(global_state, 8);
+    tmp.participant_count = get32(global_state, 12);
+    tmp.active_participant_id = get32(global_state, 16);
+    tmp.voting.nominees[0] = get32(global_state, 20);
+    tmp.voting.nominees[1] = get32(global_state, 24);
+    tmp.voting.nominees[2] = get32(global_state, 28);
+    tmp.voting.nominee_count = get32(global_state, 32);
+    tmp.voting.votes_cast = get32(global_state, 36);
+    tmp.voting.elimination_active = get32(global_state, 40) != 0;
+    tmp.game_flags = (uint32_t)get32(global_state, 44);
+    tmp.paused = get32(global_state, 48) != 0;
+    if (tmp.participant_count < 0 ||
+        tmp.participant_count > GAME_MAX_PARTICIPANTS) {
+        fclose(fp);
+        return 0;
+    }
+    for (int i = 0; i < tmp.participant_count; i++) {
+        int16_t id; uint8_t agent[64];
+        if (!Save_ReadShortInt(&id, fp) ||
+            !Save_Read(agent, sizeof(agent), fp)) {
+            fclose(fp);
+            return 0;
+        }
+        Participant *pt = &tmp.participants[i];
+        pt->id = id;
+        memcpy(pt->name, agent, 32);
+        pt->name[31] = '\0';
+        pt->state = (ParticipantState)get32(agent, 32);
+        pt->room_id = get32(agent, 36);
+        pt->x = get32(agent, 40);
+        pt->y = get32(agent, 44);
+        pt->flags = (uint32_t)get32(agent, 48);
+        pt->days_in_game = (uint16_t)get32(agent, 52);
+        pt->votes_received = (uint16_t)get32(agent, 56);
+        pt->stamina = agent[60];
+        pt->social = agent[61];
+    }
+    fclose(fp);
+    if (!game_get_state()) game_init();
+    GameState *gs = game_get_state();
+    if (!gs) return 0;
+    *gs = tmp;
     return 1;
 }

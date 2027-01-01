@@ -149,7 +149,7 @@ void game_advance_day(void)
     
     /* Increment days_in_game for each alive participant */
     for (int i = 0; i < g_game.participant_count; i++) {
-        if (g_game.participants[i].state == PARTICIPANT_STATE_ALIVE) {
+        if (g_game.participants[i].state != PARTICIPANT_STATE_ELIMINATED) {
             g_game.participants[i].days_in_game++;
         }
     }
@@ -213,7 +213,7 @@ int game_get_alive_count(void)
 {
     int count = 0;
     for (int i = 0; i < g_game.participant_count; i++) {
-        if (g_game.participants[i].state == PARTICIPANT_STATE_ALIVE) {
+        if (g_game.participants[i].state != PARTICIPANT_STATE_ELIMINATED) {
             count++;
         }
     }
@@ -423,7 +423,7 @@ bool game_is_participant_active(int id)
     if (id < 0 || id >= g_game.participant_count) {
         return false;
     }
-    return g_game.participants[id].state == PARTICIPANT_STATE_ALIVE;
+    return g_game.participants[id].state != PARTICIPANT_STATE_ELIMINATED;
 }
 
 /* ============================================================

@@ -2,6 +2,12 @@
 #include "game.h"
 #include "fsm.h"
 #include "save.h"
+#include "relations.h"
+#include "prova.h"
+#include "walk.h"
+#include "config.h"
+#include "eventlog.h"
+#include "daycycle.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -50,8 +56,9 @@ static void compare_game_state(const GameState *a, const GameState *b, const cha
 }
 
 int selftest_run(void) {
-    char save_path[256];
-    GameState *state_before = NULL;
+    char save_path[512];
+    static GameState before_copy;
+    GameState *state_before = &before_copy;
     GameState *state_after = NULL;
 
     printf("=== BBB 2002 Self-Test Start ===\n");
@@ -95,10 +102,10 @@ int selftest_run(void) {
 
     /* 8. Save game */
     Save_MakeFilename(save_path, sizeof(save_path), ".");
-    test_assert(Save_Save(save_path) == 0, "save game");
+    test_assert(Save_Save(save_path) == 1, "save game");
 
     /* Capture state before load */
-    state_before = game_get_state();
+    before_copy = *game_get_state();   /* copia real, nao ponteiro */
 
     /* 9. Shutdown and re-init to simulate fresh load */
     fsm_shutdown();
@@ -107,13 +114,76 @@ int selftest_run(void) {
     test_assert(fsm_init(), "fsm_init after shutdown");
 
     /* 10. Load game */
-    test_assert(Save_Load(save_path) == 0, "load game");
+    test_assert(Save_Load(save_path) == 1, "load game");
 
     /* 11. Compare state */
     state_after = game_get_state();
     compare_game_state(state_before, state_after, "save/load state equality");
 
-    /* 12. Cleanup */
+    /* 12. Rodada 32: modulos ligados (relations/prova/walk/config/
+     * eventlog/daycycle) */
+    test_assert(relations_init(), "relations_init");
+    relations_set_affinity(0, 1, -50);
+    relations_set_affinity(0, 2, 50);
+    {
+        int nom[2] = {1, 2};
+        test_assert(relations_vote_paredao(0, nom, 2) == 1,
+                    "relations vota no menos querido");
+    }
+    relations_conversation(0, 1, 10);
+    test_assert(relations_get_affinity(0, 1) > -50,
+                "conversa sobe afinidade");
+    {
+        /* Apos save/load os ids podem nao ser o indice: conferir pelo id. */
+        GameState *gs = game_get_state();
+        int lider = prova_run(123u, true), lider_vivo = 0;
+        for (int i = 0; i < gs->participant_count; i++)
+            if (gs->participants[i].id == lider &&
+                gs->participants[i].state != PARTICIPANT_STATE_ELIMINATED)
+                lider_vivo = 1;
+        test_assert(lider >= 0 && lider_vivo, "prova retorna lider vivo");
+    }
+    {
+        GameState *gs = game_get_state();
+        int w = -1;
+        for (int i = 0; i < gs->participant_count; i++)
+            if (gs->participants[i].state != PARTICIPANT_STATE_ELIMINATED) {
+                w = i; break;
+            }
+        test_assert(w >= 0, "ha participante vivo para walk");
+        if (w >= 0) {
+            gs->paused = false;
+            gs->participants[w].x = 100; gs->participants[w].y = 100;
+            gs->participants[w].state = PARTICIPANT_STATE_ALIVE;
+            walk_order(w, 300, 100);
+            for (int i = 0; i < 100; i++) walk_update(0.1f);
+            test_assert(gs->participants[w].x > 250, "walk anda ate o alvo");
+            test_assert(game_is_participant_active(w),
+                        "andando continua vivo na contagem");
+        }
+    }
+    {
+        Config c, d;
+        config_defaults(&c); c.volume = 42; c.game_speed = 3;
+        test_assert(config_save(&c, "/tmp/bbb-test.cfg"), "config_save");
+        test_assert(config_load(&d, "/tmp/bbb-test.cfg") &&
+                    d.volume == 42 && d.game_speed == 3,
+                    "config roundtrip");
+    }
+    test_assert(eventlog_init(), "eventlog_init");
+    eventlog_add(1, 12, "teste rodada 32");
+    test_assert(eventlog_count() >= 1, "eventlog registra evento");
+    eventlog_shutdown();
+    {
+        int dia0 = game_get_day();
+        daycycle_init();
+        daycycle_update(300.0f);   /* > 1 dia de 240s */
+        test_assert(game_get_day() > dia0, "daycycle avanca o dia");
+        daycycle_shutdown();
+    }
+    relations_shutdown();
+
+    /* 13. Cleanup */
     fsm_shutdown();
     game_shutdown();
 
