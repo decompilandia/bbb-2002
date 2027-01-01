@@ -103,8 +103,7 @@ static void draw_participant_name(int px, int py, const char *name, uint16_t col
 bool house_render_init(void)
 {
     if (s_initialized) return true;
-    if (!font_init()) return false;
-    if (!font_load()) return false;
+    font_init(); font_load(); /* fonte opcional: casa desenha sem ela */
     s_initialized = true;
     return true;
 }
