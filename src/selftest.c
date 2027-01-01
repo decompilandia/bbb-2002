@@ -173,6 +173,22 @@ int selftest_run(void) {
             test_assert(gs->participants[w].x > 250, "walk anda ate o alvo");
             test_assert(game_is_participant_active(w),
                         "andando continua vivo na contagem");
+            test_assert(walk_blocked(145, 119) && !walk_blocked(457, 270) &&
+                        !walk_blocked(100, 100),
+                        "colisao: cama solida, piscina livre");
+            gs->participants[w].x = 110; gs->participants[w].y = 119;
+            gs->participants[w].state = PARTICIPANT_STATE_ALIVE;
+            walk_reset();
+            walk_order(w, 185, 119);
+            int dentro = 0;
+            for (int i = 0; i < 200; i++) {
+                walk_update(0.05f);
+                if (walk_blocked((float)gs->participants[w].x,
+                                 (float)gs->participants[w].y))
+                    dentro = 1;
+            }
+            test_assert(!dentro && gs->participants[w].x > 165,
+                        "walk desvia da cama sem atravessar");
         }
     }
     {

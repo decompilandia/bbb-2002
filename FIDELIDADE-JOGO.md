@@ -132,7 +132,10 @@ não encena duas pessoas na cama. Cozinha/mesa/frigobar não mantêm inventário
 refeições. O frigobar é um hotspot de comida/roubo, sem exclusividade espacial
 do quarto do líder. Atividades usam poses/caminhada existentes e descrição no
 HUD; não há todas as animações originais de cada ação nem reprodução integral
-dos diálogos. Caminhar ainda não calcula colisão de paredes/móveis. A duração do
+dos diálogos. Caminhar desvia de móveis sólidos (camas, sofás, mesa, frigobar,
+academia, bancos) por elipses nas âncoras MAPS; paredes ainda sem colisão.
+Análises das próximas frentes (inventário da cozinha, painel de opções,
+minijogos de perfil, animações por ação) em `analysis/next-*.md`. A duração do
 dia pode ser acelerada pelos controles; o painel de opções permanece parcial.
 Não se afirma equivalência integral ao executável Windows.
 
@@ -144,7 +147,7 @@ evento persistem. Extensões de versões anteriores recebem valores padrão.
 ## Verificação e capturas
 
 - `make` e `./bbb --selftest` / `make test`: compilação e testes do fluxo, elenco,
-  **62 testes passaram, zero falhas**: bloqueios, atributos/perfil, 11 NPCs, necessidade após chegada, calendário,
+  **64 testes passaram, zero falhas**: bloqueios, atributos/perfil, 11 NPCs, necessidade após chegada, calendário,
   votos válidos, save/load pendente, identidade após eliminação e final de três.
 - `make play` e `make season`: usam `simulation_update`, como a janela. A política
   automática de CLI escolhe perfil/votos para concluir sem entrada humana.
