@@ -16,6 +16,27 @@
 #include <SDL2/SDL_mixer.h>
 #else
 typedef struct Mix_Music Mix_Music; typedef struct Mix_Chunk Mix_Chunk;
+#define MIX_MAX_VOLUME 128
+#define AUDIO_S16SYS 0x8010
+static inline int Mix_OpenAudio(int f,int fmt,int c,int ch){(void)f;(void)fmt;(void)c;(void)ch;return 0;}
+static inline const char* Mix_GetError(void){return "sem SDL_mixer";}
+static inline int Mix_AllocateChannels(int n){return n;}
+static inline int Mix_Volume(int c,int v){(void)c;return v;}
+static inline void Mix_FreeChunk(Mix_Chunk*p){(void)p;}
+static inline void Mix_FreeMusic(Mix_Music*p){(void)p;}
+static inline void Mix_CloseAudio(void){}
+static inline Mix_Chunk* Mix_LoadWAV_RW(void*r,int f){(void)r;(void)f;return 0;}
+static inline int Mix_PlayChannel(int c,Mix_Chunk*p,int l){(void)c;(void)p;(void)l;return -1;}
+static inline Mix_Music* Mix_LoadMUS(const char*p){(void)p;return 0;}
+static inline int Mix_PlayMusic(Mix_Music*p,int l){(void)p;(void)l;return -1;}
+static inline int Mix_HaltMusic(void){return 0;}
+static inline int Mix_PauseMusic(void){return 0;}
+static inline int Mix_ResumeMusic(void){return 0;}
+static inline int Mix_VolumeMusic(int v){return v;}
+static inline int Mix_HaltChannel(int c){(void)c;return 0;}
+static inline int Mix_Pause(int c){(void)c;return 0;}
+static inline int Mix_Resume(int c){(void)c;return 0;}
+
 #endif
 #endif
 
