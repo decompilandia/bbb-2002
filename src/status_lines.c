@@ -3,8 +3,10 @@
 #include "menu.h" /* menu_get_string */
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 static int clamp100(float v) {
+    if (!isfinite(v)) return 0;
     int n = (int)(v + 0.5f);
     return n < 0 ? 0 : (n > 100 ? 100 : n);
 }

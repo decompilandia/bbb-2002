@@ -53,6 +53,7 @@ static void load_collision_map(void) {
 void walk_reset(void) { memset(ws, 0, sizeof ws); last_count = 0; load_collision_map(); }
 int walk_is_moving(int idx) { return idx >= 0 && idx < GAME_MAX_PARTICIPANTS && ws[idx].has_target; }
 void walk_direction(int idx, float *dx, float *dy) {
+    if (!dx || !dy) return;
     *dx = *dy = 0;
     if (idx >= 0 && idx < GAME_MAX_PARTICIPANTS) { *dx = ws[idx].dx; *dy = ws[idx].dy; }
 }
@@ -87,6 +88,7 @@ static const Obstacle obstacles[] = {
 
 int walk_blocked(float x, float y)
 {
+    if (!isfinite(x) || !isfinite(y)) return 1;
     if (map_cols) {
         if (x < 0 || y < 0 || x >= map_cols*12 || y >= map_rows*6) return 1;
         unsigned cx = (unsigned)(x/12), cy = (unsigned)(y/6);

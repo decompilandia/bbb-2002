@@ -1610,6 +1610,23 @@ int selftest_run(void) {
           pool_swim_update(&ss, &pa, 10, 10, &pn, INFINITY);
           test_assert(pn.fun == fun0 && ss.seconds == 0.0f,
                       "frente24: piscina ignora dt NaN/infinito"); }
+        test_assert(roster_eliminated_string_id(-1) == -1 &&
+                    roster_eliminated_string_id(12) == -1 &&
+                    roster_in_love_string_id(999) == -1 &&
+                    roster_eliminated_string_id(0) == 453 &&
+                    roster_in_love_string_id(11) == 456,
+                    "frente25: roster recusa id fora dos slots nas strings");
+        { float dx = 9, dy = 9; walk_direction(0, NULL, &dy);
+          walk_direction(0, &dx, NULL); walk_direction(999, &dx, &dy);
+          test_assert(dx == 0 && dy == 0 && walk_blocked(NAN, 10) &&
+                      walk_blocked(10, INFINITY),
+                      "frente25: walk_direction NULL seguro, blocked recusa nao finito"); }
+        { StatusLines sl; Needs sn; needs_init(&sn);
+          sn.fun = NAN; sn.hunger = INFINITY;
+          status_lines_format(&sl, &sn, 60);
+          test_assert(strstr(sl.line[1], ": 0") != NULL &&
+                      strstr(sl.line[3], ": 0") != NULL,
+                      "frente25: status_lines ignora necessidade NaN/infinita"); }
     }
 
     /* 18. Cleanup */
