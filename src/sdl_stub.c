@@ -16,6 +16,7 @@ typedef struct _SDL_AudioSpec SDL_AudioSpec;
 typedef struct Mix_Chunk Mix_Chunk;
 typedef struct Mix_Music Mix_Music;
 typedef struct SDL_RWops SDL_RWops;
+typedef struct {int x,y,w,h;} SDL_Rect;
 
 /* SDL constants */
 #define SDL_INIT_VIDEO 0x00000020
