@@ -149,3 +149,68 @@ Pontos já presentes no código embutido:
 - `assert_hud_leader_fallback_when_invalid`
 - `assert_hud_speed_display_reflects_paused_state`
 - `assert_hud_action_dispatch_rejects_inactive_participant` (inferência, depende de `game.c`)
+
+---
+
+## 5. Implementação entregue (Frente 9)
+
+### 5.1 Evidências usadas
+- **Manual HTML local**: `Big Brother Brasil/Manual/jogando.htm` — interface A–K;
+  D = foto do jogador, E = características (5 medidores), F = popularidade,
+  G = relacionamentos, I = Ajuda, J = Menu; imagens `jog01.jpg`/`jog02.jpg`.
+- **STRINGS** (`extracted/strings.txt` / `src/original_strings.h`):
+  - 300 `Dia`; 301..307 dias da semana (texto completo, com acento);
+  - 308 `Popularidade`; 309 `Características`; 310 `Relacionamentos`;
+  - 311 `Jogo Pausado` / 312 `Jogo Despausado`;
+  - 349 `Ajuda`; 350 `Menu`;
+  - 355/357/359/361/363 títulos dos cinco medidores;
+  - 450 `%sLíder da Semana` (prefixo vazio);
+  - 457 `%sRelacionamento: %d`;
+  - ações sociais 380..392 e ações de objeto 399..416.
+- **GRAPH** (`BBB.DAT`): imagem 27 = HUD original 640x128 (logo, caixa de
+  dia/barra, cartão da foto, 5 ícones/barras, grade 6x2, botões e minimapa);
+  atlas 31 = 12 retratos 78x78; imagem 33 = ícone de fechar do painel.
+
+### 5.2 `src/hud.c` / `src/hud.h` (dono: HUD)
+- Fundo original `artwork_region(27, 0,0,640,128, 0,368,640,112)` mantido;
+  removidos os retângulos opacos que cobriam a arte e os botões inventados
+  `Comer/Dormir/Banho/Papo/Pisc.` (não existem no HUD original; ações só no
+  menu de clique do manual, item B).
+- **Foto do jogador**: `hud_portrait_index()` usa o id 0..11 do participante
+  e `artwork_portrait` no cartão do asset 27, em vez de `selected % 12`.
+- **Textos**: dia/dia-da-semana, líder, pausa, popularidade, cabeçalhos,
+  botões Ajuda/Menu e overlay de relações usam `menu_get_string()`; nenhum
+  literal de tela novo em `hud.c` (fallback de evento vazio, sem frase
+  inventada). Barras de características desenhadas nas cinco janelas do
+  asset; relação usa STRING 457.
+- **Relacionamentos**: grade 6x2 do asset preenchida com os retratos dos
+  demais participantes ativos; overlay `R` permanece.
+- **Inferências marcadas**: nomes dos dias/títulos vêm da tabela; a posição
+  exata em pixels foi medida sobre a imagem GRAPH 27; pausa só desenha
+  STRING 311 quando `gs->paused`.
+
+### 5.3 `src/house_input.c` / `.h`, `src/house_objects.*`, `src/main.c`
+- **Painel de ações completo** (manual item B): alvo participante mostra as
+  13 ações sociais 380..392; alvos objetos cobrem todas as 18 ações 399..416.
+  Vassoura agrupa Varrer/Varrer Sala/Cozinha/Quarto Azul/Quarto Amarelo/
+  Banheiro (401..406); Piscina mostra Nadar/Entrar (415/416); Banheiro
+  Ir ao Banheiro/Tomar Banho/Lavar Roupa (410/411/409).
+- Título de objeto usa STRING 350 `Menu` (nome do objeto não existe na
+  tabela de strings); título de participante é o nome do personagem. Botão
+  fechar desenhado com o ícone original GRAPH 33, removendo o literal `"X"`.
+- `src/autonomy.c`: 402..406 no estado `SWEEPING` (mesmo efeito de 401/403)
+  e 416 no estado `SWIMMING` (mesmo caminho de 415). **Inferência** para 416:
+  a tabela só tem `Entrar` (416) e o estado literal de status `Nadando na
+  piscina` (469); não há evidência de efeito numérico distinto de 415.
+- `src/main.c`: removido o hit-test dos 5 botões falsos do HUD inferior; o
+  menu de ações continua sendo aberto por clique em personagem/objeto.
+- Novas consultas de teste: `house_input_action_count/id/label`.
+
+### 5.4 Verificação
+- `make` com `-Wall -Wextra`: sem avisos.
+- `./bbb --selftest`: **107 passed, 0 failed** (novos asserts de strings,
+  foto 0..11, 13 ações sociais, cobertura 399..416 e FSM 402/416).
+- `make visual-test`: verde (pixel da barra de Alimentação atualizado para o
+  slot original em `tools/visual_check.c`).
+- Screenshots olhados: `--screenshot` do HUD e harness local de painel de
+  ações (participante com 13 linhas e Vassoura com 6 linhas, sem corte).
