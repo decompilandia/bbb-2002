@@ -1,4 +1,5 @@
 #include "publicvote.h"
+#include "game.h"
 
 #include <math.h>
 #include <string.h>
@@ -60,7 +61,8 @@ bool publicvote_run(uint32_t seed, const int *nominees, int count, const float *
     }
 
     for (int i = 0; i < count; i++) {
-        if (nominees[i] < 0) {
+        /* Frente 24: indicado fora dos slots invalida a votacao. */
+        if (nominees[i] < 0 || nominees[i] >= GAME_MAX_PARTICIPANTS) {
             return false;
         }
         for (int j = 0; j < i; j++) {

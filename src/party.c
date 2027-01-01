@@ -1,4 +1,5 @@
 #include "party.h"
+#include "game.h"
 #include <string.h>
 
 #define MAX_GUESTS 16
@@ -97,7 +98,8 @@ bool party_add_guest(int participant_id) {
     if (!s_initialized || !s_active) {
         return false;
     }
-    if (participant_id < 0) {
+    /* Frente 24: convidado fora dos slots nao existe. */
+    if (participant_id < 0 || participant_id >= GAME_MAX_PARTICIPANTS) {
         return false;
     }
     if (s_guest_count >= MAX_GUESTS) {

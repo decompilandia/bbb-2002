@@ -1591,6 +1591,25 @@ int selftest_run(void) {
         test_assert(nd.hunger == h0 && needs_get_urgent(NULL) == -1 &&
                     !needs_has_critical(NULL),
                     "frente23: needs ignora dt/quantidade invalidos e NULL");
+        party_init(); party_start(1, 0);
+        test_assert(!party_add_guest(GAME_MAX_PARTICIPANTS) &&
+                    !party_add_guest(999) && party_add_guest(0) &&
+                    party_guest_count() == 1,
+                    "frente24: festa recusa convidado fora dos slots");
+        party_end(); party_shutdown();
+        publicvote_init();
+        { const int bad[2] = {0, 999}; const int ok[2] = {0, 1};
+          test_assert(!publicvote_run(7, bad, 2, NULL) &&
+                      publicvote_run(7, ok, 2, NULL),
+                      "frente24: voto publico recusa indicado fora dos slots"); }
+        publicvote_shutdown();
+        { PoolArea pa; SwimState ss; Needs pn;
+          pool_area_set(&pa, 0, 0, 100, 100); swim_state_reset(&ss);
+          needs_init(&pn); float fun0 = pn.fun;
+          pool_swim_update(&ss, &pa, 10, 10, &pn, NAN);
+          pool_swim_update(&ss, &pa, 10, 10, &pn, INFINITY);
+          test_assert(pn.fun == fun0 && ss.seconds == 0.0f,
+                      "frente24: piscina ignora dt NaN/infinito"); }
     }
 
     /* 18. Cleanup */

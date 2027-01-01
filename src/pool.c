@@ -1,6 +1,7 @@
 #include "pool.h"
 
 #include <stdio.h>
+#include <math.h>
 
 void pool_area_set(PoolArea *area, int x, int y, int w, int h)
 {
@@ -30,7 +31,8 @@ bool pool_swim_update(SwimState *state, const PoolArea *area,
                       Needs *needs, float dt)
 {
     if (!state || !area || !needs) return false;
-    if (dt < 0.0f) dt = 0.0f;
+    /* Frente 24: dt NaN/infinito envenenava needs/seconds. */
+    if (!isfinite(dt) || dt < 0.0f) dt = 0.0f;
 
     bool inside = pool_area_contains(area, participant_x, participant_y);
 
