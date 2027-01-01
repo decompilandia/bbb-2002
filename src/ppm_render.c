@@ -43,6 +43,8 @@ bool ppm_render_frame(const char *path, int width, int height)
     int x, y;
     uint32_t size = 0;
     
+    g_last_size = 0; /* falha nao deixa estado da renderizacao anterior */
+    g_last_path[0] = '\0';
     if (!path || width <= 0 || height <= 0) {
         return false;
     }

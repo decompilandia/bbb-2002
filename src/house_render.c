@@ -82,6 +82,8 @@ void house_render_frame(void) {
         order[k] = i;
     }
     int props[32], np = house_objects_count;
+    if (np < 0) np = 0;
+    if (np > 32) np = 32; /* props fixo: nao estourar se a tabela crescer */
     for (int j = 0; j < np; j++) {
         int k = j;
         while (k && house_objects[props[k-1]].y > house_objects[j].y) { props[k] = props[k-1]; k--; }

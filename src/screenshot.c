@@ -36,7 +36,8 @@ static bool write_ppm(const char *path, const uint16_t *fb, int width, int heigh
     int x, y;
     unsigned char row[WINDOW_WIDTH * 3];
 
-    if (path == NULL || fb == NULL || width <= 0 || height <= 0)
+    if (path == NULL || fb == NULL || width <= 0 || height <= 0 ||
+        width > WINDOW_WIDTH || height > WINDOW_HEIGHT) /* row fixo WINDOW_WIDTH*3 */
         return false;
 
     f = fopen(path, "wb");

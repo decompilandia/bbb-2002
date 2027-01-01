@@ -38,6 +38,8 @@
 #include "participant_anim.h"
 #include "final_ranking.h"
 #include "status_lines.h"
+#include "ppm_render.h"
+#include "house_objects.h"
 #include "house_input.h"
 #include "house_objects.h"
 #include "input.h"
@@ -1674,6 +1676,14 @@ int selftest_run(void) {
                       "frente27: daycycle ignora dt nao finito e fase invalida"); }
         test_assert(talk_select_frame_at(0, -1) == -1,
                     "frente27: talk recusa frame_offset negativo");
+        { bool ok28 = ppm_render_frame("/tmp/bbb-f28.ppm", 4, 4);
+          bool had = ok28 && ppm_get_last_path() != NULL && ppm_get_last_size() > 0;
+          bool bad = ppm_render_frame(NULL, 4, 4);
+          test_assert(had && !bad && ppm_get_last_path() == NULL &&
+                      ppm_get_last_size() == 0,
+                      "frente28: ppm_render falha nao deixa estado residual"); }
+        test_assert(house_objects_count >= 0 && house_objects_count <= 32,
+                    "frente28: house_render props cabe na tabela de objetos");
     }
 
     /* 18. Cleanup */
