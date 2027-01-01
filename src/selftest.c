@@ -1389,6 +1389,33 @@ int selftest_run(void) {
                     "frente16: ranking da final 64 + 220/221/222/223");
         test_assert(status_lines_selftest() == 0,
                     "frente16: linhas de status 459-464 dos needs");
+        /* Frente 17: modulos f16 ligados ao jogo (render/menu/hud/
+         * simulation/autonomy). Walk identico a formula provada e
+         * nenhuma acao fora do banco de 72 frames. */
+        {
+            int walk_ok = 1, bank_ok = 1;
+            for (int ori = 0; ori < 9; ori++)
+                for (int k = 0; k < 16; k++) {
+                    float t = k * 0.125f;
+                    if (participant_anim_frame(PARTICIPANT_ANIM_WALK, ori, t)
+                        != 36 + ((int)(t * 8) % 4) * 9 + ori) walk_ok = 0;
+                }
+            for (int a = 0; a < PARTICIPANT_ANIM_COUNT; a++)
+                for (int ori = 0; ori < 9; ori++) {
+                    int f = participant_anim_frame(
+                        (participant_anim_action_t)a, ori, 1.0f);
+                    if (f < 0 || f >= 72) bank_ok = 0;
+                }
+            test_assert(walk_ok && bank_ok,
+                        "frente17: anim ligada ao render, walk provado, banco 0..71");
+        }
+        test_assert(credits_scroll_move_lines(0, 999, 72) == 61 &&
+                    credits_scroll_move_lines(61, -999, 72) == 0,
+                    "frente17: creditos do menu rolam pelo modulo (72-11=61)");
+        test_assert(relations_pair_string_id(0, 6, true) == 457 ||
+                    relations_pair_string_id(0, 6, true) == 456 ||
+                    relations_pair_string_id(0, 6, true) == 458,
+                    "frente17: status de relacao no painel do hud");
         credits_shutdown();
         dat_shutdown();
     }

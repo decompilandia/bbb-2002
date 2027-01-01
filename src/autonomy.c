@@ -10,6 +10,7 @@
 #include "simulation.h"
 #include "menu.h"
 #include "roster.h"
+#include "pool.h"
 #include "confessional.h"
 #include <stdlib.h>
 #include <stdio.h>
@@ -265,9 +266,17 @@ static void object_effect(int id,Needs *n,float dt) {
         p->state=PARTICIPANT_STATE_EATING; strcpy(a->fsm,act==414?"STEAL":"EAT");
         needs_apply_eat(n,dt*7); break;
     case 413: strcpy(a->fsm,"CONFESS"); needs_apply_fun(n,dt*2); break;
-    case 415: case 416:
+    case 415: case 416: {
         p->state=PARTICIPANT_STATE_SWIMMING; strcpy(a->fsm,"SWIM");
-        needs_apply_fun(n,dt*5); needs_apply_hygiene(n,dt*2); n->acceptance+=dt*.3f; break;
+        /* Frente 17: ganhos de nadar pelo modulo pool (STRING 469),
+         * area real da piscina de rooms.c (375,205,115x85); o restante
+         * de diversao mantem o balanco anterior (5/s no total). */
+        static SwimState swim[GAME_MAX_PARTICIPANTS];
+        PoolArea pool; pool_area_set(&pool,375,205,115,85);
+        if (pool_swim_update(&swim[id],&pool,p->x,p->y,n,dt))
+            needs_apply_fun(n,dt*(5.0f-POOL_FUN_GAIN_PER_SEC));
+        else { needs_apply_fun(n,dt*5); needs_apply_hygiene(n,dt*2); }
+        n->acceptance+=dt*.3f; break; }
     }
     if(!a->resolved) {
         a->resolved=true;

@@ -7,6 +7,9 @@
 #include "daycycle.h"
 #include "eventlog.h"
 #include "relations.h"
+#include "relations_status.h"
+#include "roster.h"
+#include "status_lines.h"
 #include "autonomy.h"
 #include "rooms.h"
 #include "house_view.h"
@@ -177,17 +180,33 @@ void hud_render(int selected) {
     }
 
     if (show_relations && player >= 0) {
-        window_draw_rect(150, 70, 340, 268, 0x0868);
-        font_draw_text(menu_get_string(310), 166, 80, 0xff6a, 1);
+        window_draw_rect(150, 44, 340, 320, 0x0868);
+        font_draw_text(menu_get_string(310), 166, 54, 0xff6a, 1);
         int row = 0;
         for (int i = 0; i < gs->participant_count; i++) {
             if (i == player || !game_is_participant_active(i)) continue;
             char rel[64];
             snprintf(rel, sizeof rel, menu_get_string(457), "",
                      relations_get_affinity(player, i));
-            /* No STRING exists for "aliado"; 388 is the action Fazer Complô. */
-            snprintf(text, sizeof text, "%s  %s", gs->participants[i].name, rel);
-            font_draw_text(text, 166, 106 + row++ * 19, 0xffff, 1);
+            /* Frente 17: apaixonado/a (455/456) e brigados (458) pelo
+             * modulo relations_status, genero do roster (frente 15). */
+            int st = relations_pair_string_id(player, i,
+                                              roster_is_female(i) != 0);
+            if (st == 455 || st == 456 || st == 458)
+                snprintf(text, sizeof text, "%s  %s  %s",
+                         gs->participants[i].name, rel, menu_get_string(st));
+            else
+                snprintf(text, sizeof text, "%s  %s", gs->participants[i].name, rel);
+            font_draw_text(text, 166, 80 + row++ * 19, 0xffff, 1);
+        }
+        /* Frente 17: linhas de status do jogador (STRINGS 459-464)
+         * pelo modulo status_lines, a partir dos needs vivos. */
+        if (live_needs) {
+            StatusLines sl;
+            int remain = (int)(240.0f - daycycle_get_day_time());
+            status_lines_format(&sl, &live_needs[player], remain);
+            for (int i = 0; i < STATUS_LINES_COUNT; i++)
+                font_draw_text(sl.line[i], 166, 292 + i * 12, 0xbdf7, 1);
         }
     }
 }

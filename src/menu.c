@@ -16,6 +16,7 @@
 #include "config.h"
 #include "simulation.h"
 #include "credits.h"
+#include "credits_scroll.h"
 
 /* External string table from extracted/strings.txt */
 /* String IDs: 0=Menu Principal, 1=Créditos, 2=Menu de Escolha, etc. */
@@ -387,11 +388,17 @@ static void info_build(void) {
 
 static void info_scroll(int delta) {
     info_build();
-    int *offset = g_menu.state == MENU_STATE_CREDITS ? &g_menu.credits_page : &g_menu.help_scroll;
+    if (g_menu.state == MENU_STATE_CREDITS) {
+        /* Frente 17: rolagem dos creditos pelo modulo credits_scroll
+         * (INFO_ROWS == CREDITS_SCROLL_PAGE_LINES == 11). */
+        g_menu.credits_page = credits_scroll_move_lines(
+            g_menu.credits_page, delta, info_count);
+        return;
+    }
     int last = info_count > INFO_ROWS ? info_count-INFO_ROWS : 0;
-    *offset += delta;
-    if (*offset < 0) *offset = 0;
-    if (*offset > last) *offset = last;
+    g_menu.help_scroll += delta;
+    if (g_menu.help_scroll < 0) g_menu.help_scroll = 0;
+    if (g_menu.help_scroll > last) g_menu.help_scroll = last;
 }
 
 static void render_info(void) {

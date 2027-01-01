@@ -65,3 +65,13 @@ Divergência vira item de correção, não opinião.
   (quebraria o build), prova-envelope (auditoria citou modulo inexistente;
   clique real esta em paredao_screen). Strings 300-312 ja estavam ligadas.
   Selftest 187/187, --audit 0 falhas, make test rc0.
+- Frente 17 (2027-01-01): swarm 8 Nemotron + 8 Beam em analysis/f17/
+  (16/16, 81s). Modulos da f16 ligados ao jogo: participant_anim no
+  house_render (tabela corrigida p/ banco real de 72 frames: idle linha
+  0, walk linhas 4-7 identico a formula provada; acoes sem sprite
+  evidenciado no decomp reusam idle — tabela f16 apontava p/ 72..89,
+  fora do banco), credits_scroll na rolagem de creditos do menu,
+  relations_status (455/456/458) e status_lines (459-464) no painel de
+  relacoes do hud, final_ranking (220-223) na tela do vencedor,
+  pool_swim_update na autonomia de nadar com area real da piscina
+  (rooms.c) mantendo balanco. Selftest 190/190, --audit 0 falhas.

@@ -9,6 +9,7 @@
 #include "house_view.h"
 #include "house_objects.h"
 #include "walk.h"
+#include "participant_anim.h"
 #include <math.h>
 #include <string.h>
 
@@ -99,10 +100,16 @@ void house_render_frame(void) {
         }
         int sx, sy; house_view_project(p->x, p->y, &sx, &sy);
         shadow(sx, sy, selected);
-        int frame = facing[i];
-        if (p->state == PARTICIPANT_STATE_WALKING) {
-            frame = 36+((int)(animation_time*8)%4)*9+facing[i];
-        }
+        /* Frente 17: frame pelo modulo participant_anim (walk/idle
+         * identicos as formulas provadas; demais estados = idle ate
+         * haver evidencia de sprite por acao no decomp). */
+        participant_anim_action_t act = PARTICIPANT_ANIM_IDLE;
+        if (p->state == PARTICIPANT_STATE_WALKING) act = PARTICIPANT_ANIM_WALK;
+        else if (p->state == PARTICIPANT_STATE_SWIMMING) act = PARTICIPANT_ANIM_SWIM;
+        else if (p->state == PARTICIPANT_STATE_SLEEPING) act = PARTICIPANT_ANIM_LIE_DOWN;
+        else if (p->state == PARTICIPANT_STATE_COOKING) act = PARTICIPANT_ANIM_COOK;
+        else if (p->state == PARTICIPANT_STATE_TALKING) act = PARTICIPANT_ANIM_TALK;
+        int frame = participant_anim_frame(act, facing[i], animation_time);
         artwork_actor_scaled(i%12, frame, sx, sy,
                       flipped[i], scale);
     }

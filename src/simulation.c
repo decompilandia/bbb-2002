@@ -14,6 +14,7 @@
 #include "menu.h"
 #include "roster.h"
 #include "publicvote.h"
+#include "final_ranking.h"
 #include "profile.h"
 #include <stdlib.h>
 #include <string.h>
@@ -134,6 +135,15 @@ static void public_result(void) {
         game_remove_participant(second); game_remove_participant(third);
         g->voting.elimination_active=false;
         notice(SIM_WINNER,64); report("%s %s",sim.message,g->participants[voted].name);
+        /* Frente 17: lugar do jogador na final (STRINGS 220-223) pelo
+         * modulo final_ranking, a partir dos percentuais do publico. */
+        {
+            int ids[3], pcs[3];
+            for (int j=0;j<3;j++) { ids[j]=g->voting.nominees[j]; pcs[j]=sim.percent[ids[j]]; }
+            FinalThreeResult fr;
+            if (final_three_resolve(ids,pcs,sim.player,&fr)==0)
+                report("%s",menu_get_string(fr.line_ids[1]));
+        }
         audio_event(AUDIO_EV_WINNER); return;
     } else {
         sim.eliminated=game_resolve_elimination();

@@ -3,54 +3,44 @@
 #include <math.h>
 #include <stdio.h>
 
-/* (inferencia) Layout do banco 909 sprites: 9 orientações × 101 frames/orientação.
- * Frames 0..8     = idle  (1 frame/orientação)
- * Frames 9..26    = walk  (2 frames/orientação)
- * Frames 27..35   = sit   (1 frame/orientação)
- * Frames 36..44   = lie   (1 frame/orientação, orientações 0,2,6,8 válidas, outras espelham)
- * Frames 45..53   = swim  (1 frame/orientação, STRING 469)
- * Frames 54..71   = cook  (2 frames/orientação)
- * Frames 72..89   = talk  (2 frames/orientação)
- * Demais frames inutilizados para ações. */
+/* Frente 17: layout corrigido para o banco real de atores (72 frames =
+ * 8 linhas x 9 orientacoes, artwork.c actors[12][72], packed index
+ * art_order*909+frame). Provado em jogo: linha 0 = idle/parado
+ * (frame = facing 0..8) e linhas 4..7 = ciclo de andar de 4 frames
+ * (frame = 36 + ciclo*9 + facing, 8 fps). O decomp nao evidencia
+ * sprite por acao (analysis/fidelidade-anim-mapa.md: indices NAO
+ * EVIDENCIADOS), entao sentar/deitar/nadar/cozinhar/falar reusam a
+ * linha idle em vez de inventar frames fora do banco (a tabela da
+ * frente 16 apontava p/ frames 72..89, que o artwork descarta). */
 
 static const struct ParticipantAnimAction {
-    int base_frame;      /* frame inicial na orientação 0 */
-    int frames_per_ori;  /* frames por orientação (ciclo) */
-    float fps;           /* velocidade animação */
-    bool directional;    /* usa 9 orientações */
+    int base_frame;      /* primeira linha da acao (multiplo de 9) */
+    int cycle_frames;    /* linhas no ciclo (walk=4, resto=1) */
+    float fps;           /* velocidade do ciclo */
+    bool directional;    /* usa as 9 orientacoes */
 } s_action_table[PARTICIPANT_ANIM_COUNT] = {
-    [PARTICIPANT_ANIM_IDLE]      = { 0,  1, 0.0f, true  },
-    [PARTICIPANT_ANIM_WALK]      = { 9,  2, 8.0f, true  },
-    [PARTICIPANT_ANIM_SIT]       = { 27, 1, 0.0f, true  },
-    [PARTICIPANT_ANIM_LIE_DOWN]  = { 36, 1, 0.0f, false }, /* só 4 dirs úteis */
-    [PARTICIPANT_ANIM_SWIM]      = { 45, 1, 4.0f, true  }, /* STRING 469 */
-    [PARTICIPANT_ANIM_COOK]      = { 54, 2, 3.0f, true  },
-    [PARTICIPANT_ANIM_TALK]      = { 72, 2, 2.0f, true  },
+    [PARTICIPANT_ANIM_IDLE]      = { 0,  1, 0.0f, true },
+    [PARTICIPANT_ANIM_WALK]      = { 36, 4, 8.0f, true },
+    [PARTICIPANT_ANIM_SIT]       = { 0,  1, 0.0f, true }, /* sem sprite provado */
+    [PARTICIPANT_ANIM_LIE_DOWN]  = { 0,  1, 0.0f, true }, /* sem sprite provado */
+    [PARTICIPANT_ANIM_SWIM]      = { 0,  1, 0.0f, true }, /* STRING 469, sem sprite provado */
+    [PARTICIPANT_ANIM_COOK]      = { 0,  1, 0.0f, true }, /* sem sprite provado */
+    [PARTICIPANT_ANIM_TALK]      = { 0,  1, 0.0f, true }, /* sem sprite provado */
 };
-
-static inline int clamp_ori(int ori, bool directional) {
-    if (!directional) {
-        /* deitado: 0=N, 2=S, 6=O, 8=L; outras mapeiam para estes */
-        static const int map[9] = {0, 0, 2, 2, 2, 8, 6, 6, 8};
-        return map[ori % 9];
-    }
-    return ori % 9;
-}
 
 int participant_anim_frame(participant_anim_action_t action, int orientation, float time) {
     if (action < 0 || action >= PARTICIPANT_ANIM_COUNT) action = PARTICIPANT_ANIM_IDLE;
     const struct ParticipantAnimAction *t = &s_action_table[action];
-    int ori = clamp_ori(orientation, t->directional);
-    int frame_idx = 0;
-    if (t->fps > 0.0f && t->frames_per_ori > 1) {
-        frame_idx = (int)(time * t->fps) % t->frames_per_ori;
-    }
-    return t->base_frame + ori * t->frames_per_ori + frame_idx;
+    int ori = ((orientation % 9) + 9) % 9;
+    int cycle = 0;
+    if (t->fps > 0.0f && t->cycle_frames > 1)
+        cycle = (int)(time * t->fps) % t->cycle_frames;
+    return t->base_frame + cycle * 9 + ori;
 }
 
 int participant_anim_frame_count(participant_anim_action_t action) {
     if (action < 0 || action >= PARTICIPANT_ANIM_COUNT) action = PARTICIPANT_ANIM_IDLE;
-    return s_action_table[action].frames_per_ori;
+    return s_action_table[action].cycle_frames;
 }
 
 bool participant_anim_is_directional(participant_anim_action_t action) {
@@ -70,30 +60,30 @@ int participant_anim_selftest(void) {
         } \
     } while (0)
 
-    /* Índices base */
     CHECK(participant_anim_frame(PARTICIPANT_ANIM_IDLE, 0, 0.0f) == 0, "IDLE ori 0");
     CHECK(participant_anim_frame(PARTICIPANT_ANIM_IDLE, 4, 0.0f) == 4, "IDLE ori 4");
-    CHECK(participant_anim_frame(PARTICIPANT_ANIM_WALK, 0, 0.0f) == 9, "WALK base");
-    CHECK(participant_anim_frame(PARTICIPANT_ANIM_WALK, 0, 0.125f) == 10, "WALK 8fps frame 1");
-    CHECK(participant_anim_frame(PARTICIPANT_ANIM_WALK, 0, 0.25f) == 9, "WALK loop");
-    CHECK(participant_anim_frame(PARTICIPANT_ANIM_SIT, 2, 0.0f) == 29, "SIT ori 2");
-    CHECK(participant_anim_frame(PARTICIPANT_ANIM_LIE_DOWN, 1, 0.0f) == 36, "LIE ori 1->0");
-    CHECK(participant_anim_frame(PARTICIPANT_ANIM_LIE_DOWN, 6, 0.0f) == 42, "LIE ori 6");
-    CHECK(participant_anim_frame(PARTICIPANT_ANIM_SWIM, 3, 0.0f) == 48, "SWIM ori 3 STRING 469");
-    CHECK(participant_anim_frame(PARTICIPANT_ANIM_COOK, 5, 0.0f) == 64, "COOK ori 5");
-    CHECK(participant_anim_frame(PARTICIPANT_ANIM_TALK, 7, 0.0f) == 86, "TALK ori 7");
-
-    /* Contagem de frames */
+    /* Walk identico a formula provada do house_render: 36+ciclo*9+facing */
+    int walk_ok = 1;
+    for (int ori = 0; ori < 9; ori++)
+        for (int k = 0; k < 16; k++) {
+            float t = k * 0.125f;
+            if (participant_anim_frame(PARTICIPANT_ANIM_WALK, ori, t)
+                != 36 + ((int)(t * 8) % 4) * 9 + ori) walk_ok = 0;
+        }
+    CHECK(walk_ok, "WALK == 36+ciclo*9+facing (formula provada)");
+    CHECK(participant_anim_frame(PARTICIPANT_ANIM_WALK, 0, 0.0f) == 36, "WALK base 36");
+    /* Nenhuma acao aponta fora do banco de 72 frames */
+    int in_bank = 1;
+    for (int a = 0; a < PARTICIPANT_ANIM_COUNT; a++)
+        for (int ori = 0; ori < 9; ori++)
+            for (int k = 0; k < 8; k++) {
+                int f = participant_anim_frame((participant_anim_action_t)a, ori, k * 0.25f);
+                if (f < 0 || f >= 72) in_bank = 0;
+            }
+    CHECK(in_bank, "todas as acoes dentro do banco 0..71");
+    CHECK(participant_anim_frame_count(PARTICIPANT_ANIM_WALK) == 4, "WALK ciclo 4");
     CHECK(participant_anim_frame_count(PARTICIPANT_ANIM_IDLE) == 1, "IDLE count");
-    CHECK(participant_anim_frame_count(PARTICIPANT_ANIM_WALK) == 2, "WALK count");
-    CHECK(participant_anim_frame_count(PARTICIPANT_ANIM_SWIM) == 1, "SWIM count");
-
-    /* Direcionalidade */
     CHECK(participant_anim_is_directional(PARTICIPANT_ANIM_WALK) == true, "WALK directional");
-    CHECK(participant_anim_is_directional(PARTICIPANT_ANIM_LIE_DOWN) == false, "LIE not directional");
-    CHECK(participant_anim_is_directional(PARTICIPANT_ANIM_SWIM) == true, "SWIM directional");
-
-    /* Limites: ação inválida cai em IDLE */
     CHECK(participant_anim_frame(99, 0, 0.0f) == 0, "invalid action -> IDLE");
     CHECK(participant_anim_frame_count(99) == 1, "invalid action count");
 
