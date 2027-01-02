@@ -7,7 +7,15 @@
 #include <assert.h>
 #include <dlfcn.h>
 #include <unistd.h>
+#include <math.h>
 #include "rooms.h"
+
+/* Test-only view of the production backend, see options_audio_probe.c. */
+void sdl_dyn_audio_pause(bool paused); /* sdl_dyn.h redefines stub SDL types */
+int options_audio_percent(void);
+uint64_t options_audio_energy(void);
+static unsigned option_checks;
+#define OPTION_CHECK(condition) do { assert(condition); ++option_checks; } while (0)
 
 static int (*push_event)(SDL_Event *);
 static int (*read_pixels)(SDL_Renderer *,const void *,uint32_t,void *,int);
@@ -155,6 +163,118 @@ static int person_click(int target) {
     }
     return 0;
 }
+
+static void open_options(void) {
+    key(SDLK_ESCAPE); OPTION_CHECK(menu_get_state()==MENU_STATE_PAUSE);
+    click(320,197); OPTION_CHECK(menu_get_state()==MENU_STATE_OPTIONS);
+}
+
+static void resume_options(void) {
+    click(270,307); OPTION_CHECK(menu_get_state()==MENU_STATE_PAUSE);
+    click(320,271); OPTION_CHECK(!menu_is_active() && simulation_screen()==SIM_HOUSE);
+}
+
+static float house_second(void) {
+    float before=daycycle_get_time();
+    for(int i=0;i<4;i++)run_frame(.25f);
+    OPTION_CHECK(simulation_screen()==SIM_HOUSE);
+    return daycycle_get_time()-before;
+}
+
+static void options_test(void) {
+    OPTION_CHECK(audio_events_available() && options_audio_percent()==37);
+    /* Keep the real SDL device open, but freeze its callback position so PCM
+     * energies at different volumes refer to exactly the same music samples. */
+    sdl_dyn_audio_pause(true);
+    float frozen=daycycle_get_time();
+    int frozen_day=game_get_day();
+    Config original=g_config, loaded;
+    key(SDLK_ESCAPE); OPTION_CHECK(menu_get_state()==MENU_STATE_PAUSE);
+    capture("16-pausa");
+    click(320,197); OPTION_CHECK(menu_get_state()==MENU_STATE_OPTIONS);
+    OPTION_CHECK(g_config.day_minutes==4 && g_config.volume==37 && !g_config.show_walls);
+    capture("17-opcoes-inicial");
+    click(500,166); OPTION_CHECK(g_config.day_minutes==4); /* outside the row */
+    click(430,166); OPTION_CHECK(g_config.day_minutes==5);
+    mouse(430,166,true); /* one extra step even if held/reported for 90 frames */
+    for(int i=0;i<90;i++) { run_frame(1.f/60); mouse(430,166,true); }
+    mouse(430,166,false);
+    OPTION_CHECK(g_config.day_minutes==6 && simulation_day_minutes()==6);
+    click(220,166);key(1073741904);
+    OPTION_CHECK(g_config.day_minutes==4);
+    for(int i=0;i<20;i++)click(220,166);
+    OPTION_CHECK(g_config.day_minutes==3 && simulation_day_minutes()==3);
+    OPTION_CHECK(daycycle_get_time()==frozen && game_get_day()==frozen_day);
+    capture("18-opcoes-minimo");
+    resume_options();
+    float fast=house_second();
+    OPTION_CHECK(fabsf(fast-4.f/3)<.002f);
+    open_options();
+    for(int i=0;i<20;i++)click(430,166);
+    OPTION_CHECK(g_config.day_minutes==10 && simulation_day_minutes()==10);
+    capture("19-opcoes-maximo");
+    resume_options();
+    float slow=house_second();
+    OPTION_CHECK(fabsf(slow-.4f)<.002f && fast>slow*3);
+    open_options();
+    for(int i=0;i<6;i++)click(220,166);
+    OPTION_CHECK(g_config.day_minutes==4);
+
+    click(220,213); OPTION_CHECK(g_config.volume==36 && options_audio_percent()==36);
+    key(1073741903); OPTION_CHECK(g_config.volume==37 && options_audio_percent()==37);
+    for(int i=0;i<40;i++)click(220,213);
+    OPTION_CHECK(g_config.volume==0 && options_audio_percent()==0);
+    uint64_t mute=options_audio_energy();
+    OPTION_CHECK(mute==0);capture("20-opcoes-mudo");
+    /* At 1%, the original music index truncates to 0 (1*75/100).
+     * Include original UI effect 19 to test the first nonzero effect index. */
+    audio_event(AUDIO_EV_CLICK);
+    click(430,213); OPTION_CHECK(g_config.volume==1 && options_audio_percent()==1);
+    uint64_t one=options_audio_energy();
+    OPTION_CHECK(one>0);capture("21-opcoes-volume-1");
+    bool exact=true;
+    for(int p=2;p<=50;p++) {
+        click(430,213);exact &= g_config.volume==p && options_audio_percent()==p;
+    }
+    uint64_t half=options_audio_energy();
+    for(int p=51;p<=99;p++) {
+        click(430,213);exact &= g_config.volume==p && options_audio_percent()==p;
+    }
+    uint64_t almost=options_audio_energy();
+    click(430,213); OPTION_CHECK(g_config.volume==100 && options_audio_percent()==100);
+    uint64_t full=options_audio_energy();
+    OPTION_CHECK(exact && one<half && half<almost && almost<full);
+    for(int i=0;i<3;i++)click(430,213);
+    OPTION_CHECK(g_config.volume==100 && options_audio_percent()==100);
+    capture("22-opcoes-volume-100");
+    for(int p=99;p>=0;p--) {
+        click(220,213);exact &= g_config.volume==p && options_audio_percent()==p;
+    }
+    OPTION_CHECK(exact && options_audio_energy()==0);
+    for(int i=0;i<63;i++)click(430,213);
+    OPTION_CHECK(g_config.volume==63 && options_audio_percent()==63);
+    click(220,260); OPTION_CHECK(g_config.show_walls);
+    key(' '); OPTION_CHECK(!g_config.show_walls);
+    key(' '); OPTION_CHECK(g_config.show_walls);
+    key(SDLK_ESCAPE); OPTION_CHECK(menu_get_state()==MENU_STATE_PAUSE);
+    OPTION_CHECK(config_load(&loaded,"bbb.cfg") && loaded.volume==63 &&
+        loaded.day_minutes==4 && loaded.show_walls);
+    click(320,197); OPTION_CHECK(menu_get_state()==MENU_STATE_OPTIONS);
+    OPTION_CHECK(g_config.volume==63 && g_config.day_minutes==4 && g_config.show_walls);
+    capture("23-opcoes-persistidas");
+    resume_options();
+    OPTION_CHECK(config_load(&loaded,"bbb.cfg") && loaded.volume==63 &&
+        loaded.day_minutes==4 && loaded.show_walls);
+    OPTION_CHECK(g_config.fullscreen==original.fullscreen &&
+        g_config.difficulty==original.difficulty && g_config.game_speed==original.game_speed);
+    capture("24-opcoes-retorno-casa");
+    sdl_dyn_audio_pause(false);
+    printf("OPTIONS PASS: %u checks; all 101 percent indices preserved; PCM energy "
+        "0=%llu 1=%llu 50=%llu 99=%llu 100=%llu; calendar per second 3min=%.6f 10min=%.6f\n",
+        option_checks,(unsigned long long)mute,(unsigned long long)one,
+        (unsigned long long)half,(unsigned long long)almost,(unsigned long long)full,fast,slow);
+}
+
 int main(int argc,char **argv) {
     assert(argc==2); shots=argv[1];
     setvbuf(stdout,NULL,_IONBF,0);
@@ -162,6 +282,11 @@ int main(int argc,char **argv) {
     char temp[1024];
     assert(snprintf(temp,sizeof temp,"%s/.tmp/player-XXXXXX",shots)<(int)sizeof temp);
     assert(dat && mkdtemp(temp) && chdir(temp)==0);
+    /* Persisted settings before application startup, in the isolated player
+     * directory. Gameplay remains driven only by the application's SDL input. */
+    Config initial;config_defaults(&initial);
+    initial.volume=37;initial.day_minutes=4;initial.show_walls=false;
+    assert(config_save(&initial,"bbb.cfg"));
     setenv("SDL_VIDEODRIVER","dummy",1);setenv("SDL_AUDIODRIVER","dummy",1);
     assert(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER)==0);
     void *lib=dlopen("libSDL2-2.0.so.0",RTLD_NOW|RTLD_LOCAL);assert(lib);
@@ -170,6 +295,7 @@ int main(int argc,char **argv) {
     g_window=SDL_CreateWindow(WINDOW_TITLE,0,0,DEFAULT_WIDTH,DEFAULT_HEIGHT,SDL_WINDOW_SHOWN|SDL_WINDOW_RESIZABLE);assert(g_window);
     g_renderer=SDL_CreateRenderer(g_window,-1,SDL_RENDERER_SOFTWARE);assert(g_renderer);
     assert(init_systems(dat));free(dat);
+    OPTION_CHECK(audio_events_available() && options_audio_percent()==37);
     capture("01-menu");
     info_test(249,MENU_STATE_HELP,"00a-ajuda");
     info_test(296,MENU_STATE_CREDITS,"00c-creditos");
@@ -264,6 +390,7 @@ int main(int argc,char **argv) {
     for(int t=0;t<600 && relations_get_affinity(4,target)==before;t++)advance(.05f);
     assert(relations_get_affinity(4,target)!=before);capture("14-ultima-acao-efeito");
     autonomy_test();
+    options_test();
     assert(eventlog_dump("events.txt"));
     char path[1024];snprintf(path,sizeof path,"%s/events.txt",shots);assert(eventlog_dump(path));
     shutdown_systems();SDL_DestroyRenderer(g_renderer);SDL_DestroyWindow(g_window);SDL_Quit();dlclose(lib);

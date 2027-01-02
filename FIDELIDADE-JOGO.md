@@ -11,6 +11,7 @@ manual HTML local. As strings originais completas estão em
 | Etapa | Comportamento implementado | Evidência original |
 |---|---|---|
 | Menu | Jogar abre a seleção; Continuar carrega a partida | IDs **0, 20–24** |
+| Opções pela pausa | Duração de 3–10 min (padrão 3); volume 0–100, passo 1, aplicado ao mixer SDL; Exibir Paredes alterna/persiste, ainda sem ocultação visual; Voltar/Esc gravam e retornam | **328–342**; `00406ba0/00406e40/00406f50/00407040`; assembly `00407928–00407940`; manual `duvidas.htm` |
 | Participante | Doze retratos; seleção mostra nome, idade, profissão e oito atributos; Aceitar fixa quem você controla | **2–15, 26**; `TYPES`; manual `menus.htm` |
 | Perfil | Doze bolas clicáveis; a escolha revela um dos doze traços e precisa ser aceita | **80–81, 90–113, 26**; bolas de GRAPH **19** |
 | Casa | Chão: andar; pessoa/objeto: menu de ações; os outros onze são autônomos. Tab só recentra a câmera | **380–416**; `jogando.htm`, “Menu de ações”, “Foto do jogador”; FSM WALK/WALK_PERSON |
@@ -68,7 +69,9 @@ modelo. Os hotspots dos objetos compartilham as âncoras do renderer em
 `Big Brother Brasil/Manual/regras.htm` é explícito: entrada e primeira prova na
 **terça**, próximas provas às **quintas**, indicação aos **sábados**, grupo aos
 **domingos**, público às **terças** e final com **três** moradores. O dia 1 agora é
-terça. Com dias de 240 segundos, a primeira prova abre à tarde do dia 1; as demais
+terça. A janela usa dias de 180 segundos por padrão (3 min, recuperado do original);
+configurações existentes entre 3 e 10 min são preservadas. O relógio interno/CLI
+continua tendo referência de 240 segundos. A primeira prova abre à tarde do dia 1; as demais
 abrem na manhã de quinta. Indicação e grupo abrem à tarde; o resultado do público
 sai à noite de terça. Os horários dentro do dia são decisões do port.
 
@@ -136,7 +139,13 @@ dos diálogos. Caminhar desvia de móveis sólidos (camas, sofás, mesa, frigoba
 academia, bancos) por elipses nas âncoras MAPS; paredes ainda sem colisão.
 Análises das próximas frentes (inventário da cozinha, painel de opções,
 minijogos de perfil, animações por ação) em `analysis/next-*.md`. A duração do
-dia pode ser acelerada pelos controles; o painel de opções permanece parcial.
+dia pode ser ajustada no painel (3–10 min, passo 1), com efeito no calendário
+ao retomar e sem avanço enquanto o menu está aberto. Volume (0–100, passo 1)
+altera música/efeitos no mixer ativo nos dois caminhos de build, inclusive zero
+silencioso. O painel de opções permanece parcial **somente quanto ao efeito
+visual de Exibir Paredes**: a preferência é gravada, mas não há camada de paredes
+separada no renderer atual. Layout, cliques nas metades das linhas e arquivo
+`bbb.cfg` continuam adaptações do port, documentadas em `PARIDADE.md`.
 Não se afirma equivalência integral ao executável Windows.
 
 O save do port foi versionado como SIM3 e preserva a seleção, perfil, necessidades,

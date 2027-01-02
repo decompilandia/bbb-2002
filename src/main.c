@@ -87,12 +87,9 @@ static void modules_init(void) {
     g_tick = 0;
 #ifndef BBB_SDL_STUB
     audio_events_init();
-    audio_events_set_volume(g_config.volume*128/100);
-    g_applied_volume = g_config.volume;
-#else
+#endif
     config_apply(&g_config);
     g_applied_volume = g_config.volume;
-#endif
 }
 static void modules_shutdown(void) {
     if (g_window_mode) config_save(&g_config, "bbb.cfg");
@@ -440,9 +437,6 @@ static void run_frame(float dt)
         menu_update(dt);
         if (g_config.volume != g_applied_volume) {
             config_apply(&g_config);
-#ifndef BBB_SDL_STUB
-            audio_events_set_volume(g_config.volume*128/100);
-#endif
             g_applied_volume = g_config.volume;
         }
         if (g_config.day_minutes != g_applied_day) {

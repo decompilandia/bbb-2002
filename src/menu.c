@@ -111,12 +111,12 @@ static void menu_adjust_option(int item, int delta) {
     switch (item) {
     case 0:
         c->day_minutes += delta;
-        if (c->day_minutes < 1) c->day_minutes = 1;
-        if (c->day_minutes > 10) c->day_minutes = 10;
+        if (c->day_minutes < CONFIG_DAY_MINUTES_MIN) c->day_minutes = CONFIG_DAY_MINUTES_MIN;
+        if (c->day_minutes > CONFIG_DAY_MINUTES_MAX) c->day_minutes = CONFIG_DAY_MINUTES_MAX;
         simulation_set_day_minutes(c->day_minutes);
         break;
     case 1:
-        c->volume += delta * 5;
+        c->volume += delta; /* 00407040: commands 0x40/0x41 add/subtract 1. */
         if (c->volume < 0) c->volume = 0;
         if (c->volume > 100) c->volume = 100;
         config_apply(c);

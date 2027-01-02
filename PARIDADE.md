@@ -28,6 +28,28 @@ com IDs, sprites conferem com índices, comportamento confere com decomp.
 Divergência vira item de correção, não opinião.
 
 ## Inferências abertas (preencher conforme surgirem)
+- Painel de opções (base `bb1b69d`, 2027-01-01): `analysis/next-opcoes-painel.md`
+  estava superada pela frente 4: os quatro itens 338/340/341/342, render,
+  teclado/mouse, duração e persistência já existiam. STRINGS 337–342 e
+  `Manual/duvidas.htm` sustentam Duração do Dia, Volume e Exibir Paredes;
+  não sustentam acrescentar Som/Tela ao painel. Corrigidos nesta rodada:
+  duração **3–10 min**, padrão **3**, passo **1 min** (`00406ba0`,
+  `00406e40`, `00406f50`: 900–3000 ticks, passo 300; assembly
+  `00407928–00407940`: divisão por 300 na exibição); volume **0–100**, passo
+  **1** (`00407040`). Esses números substituem as inferências de 1–10 min,
+  padrão 4 e passo 5 de volume da frente 4. O volume agora alcança o mixer
+  SDL ativo também no build padrão `BBB_SDL_STUB`, ao carregar e ao ajustar.
+  A ponte `(percentual*128+99)/100` preserva todos os 101 índices inteiros
+  originais ao voltar a percentual no mixer; truncar a ida perdia um ponto.
+  **Inferências mantidas:** layout dos botões/valores, clique nas metades da
+  linha, Enter/Espaço incrementando, `bbb.cfg` em lugar do registro Windows
+  (`00406ba0/00406d30`) e escala `4/min` sobre o relógio do port. O motor
+  interno/CLI mantém a referência de 240 s; a janela carrega o padrão de 3 min
+  ou a preferência existente. **Lacuna nomeada:** Exibir Paredes alterna e
+  persiste, mas ainda não oculta paredes. O original muda entidades 0x50–0xea
+  (`00404370/004043d0`, comando 0x43 em `0040aa30`); o port compõe o fundo
+  TERRAIN/MAPS sem essa camada. Não foram apagados tiles nem criadas paredes.
+  Evidência, teste SDL e capturas: `analysis/opcoes-painel-20270101/`.
 - Frente 11 (diário/confessionário): `DIARY_CAPACITY=128` e `DIARY_TEXT_MAX=160` sem constante no DAT/decomp; validação `day>=0` e `hour` em `0..23` (hora derivada do relógio `(tempo/10+6)%24` e STRING 464); gravação de entrada ao concluir ação 413 (STRING 413) e formato texto de `diary_dump`. Não existe prosa de diário no DAT `[STRINGS]` (313 IDs, 0..470) nem tela original de diário.
 - Frente 8 (save): campos de `GameState` mapeados nos offsets 0..48 dos 136
   bytes de global state e campos de `Participant` na área opaca (+64) do

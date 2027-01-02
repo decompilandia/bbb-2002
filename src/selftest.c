@@ -813,13 +813,15 @@ int selftest_run(void) {
         }
         test_assert(flow_ok, "perfil: cada um dos 8 jogos escolhe bola/traco e entra na casa");
         simulation_set_day_minutes(2);
-        test_assert(simulation_day_minutes() == 2, "opcao: duracao do dia altera escala");
+        test_assert(simulation_day_minutes() == 3, "opcao: duracao minima de 3 min (00406f50)");
+        simulation_set_day_minutes(100);
+        test_assert(simulation_day_minutes() == 10, "opcao: duracao maxima de 10 min (00406f50)");
         simulation_set_day_minutes(4);
         simulation_shutdown();
 
         Config cfg, loaded;
         config_defaults(&cfg);
-        test_assert(cfg.volume == 100 && cfg.day_minutes == 4 && cfg.show_walls,
+        test_assert(cfg.volume == 100 && cfg.day_minutes == 3 && cfg.show_walls,
                     "opcoes: padroes de volume/duracao/paredes");
         cfg.day_minutes = 7; cfg.volume = 55; cfg.show_walls = false;
         test_assert(config_save(&cfg, "analysis/.selftest/bbb-opt.cfg") &&
@@ -827,6 +829,19 @@ int selftest_run(void) {
                     loaded.day_minutes == 7 && loaded.volume == 55 && !loaded.show_walls,
                     "opcoes: duracao/volume/paredes persistem no cfg");
         config_defaults(&cfg);
+        cfg.day_minutes = 2;
+        test_assert(config_save(&cfg, "analysis/.selftest/bbb-opt.cfg") &&
+                    config_load(&loaded, "analysis/.selftest/bbb-opt.cfg") &&
+                    loaded.day_minutes == 3,
+                    "opcoes: cfg antigo de 1/2 min limitado ao minimo original");
+        /* Menu exit writes bbb.cfg: isolate it from the player's real config. */
+        char cwd_options[PATH_MAX], dir_options[] = "analysis/.selftest/options-XXXXXX";
+        if (!getcwd(cwd_options, sizeof cwd_options) || !mkdtemp(dir_options) ||
+            chdir(dir_options) != 0) {
+            test_assert(0, "opcoes: diretorio temporario para persistencia do menu");
+            return 1;
+        }
+        cfg.day_minutes = 4;
         menu_bind_config(&cfg); menu_init();
         menu_set_state(MENU_STATE_OPTIONS);
         menu_handle_key(1073741906); /* Up wraps to Voltar: 4 itens */
@@ -840,14 +855,14 @@ int selftest_run(void) {
         for (int i = 0; i < 20; i++) menu_handle_key(1073741904);
         int day_min = cfg.day_minutes;
         for (int i = 0; i < 30; i++) menu_handle_key(1073741903);
-        test_assert(day_min == 1 && cfg.day_minutes == 10, "opcoes: duracao respeita limites");
+        test_assert(day_min == 3 && cfg.day_minutes == 10, "opcoes: duracao respeita limites originais 3..10");
         menu_set_selection(1);
         menu_handle_key(1073741904);
         int vol = cfg.volume;
-        for (int i = 0; i < 30; i++) menu_handle_key(1073741904);
+        for (int i = 0; i < 110; i++) menu_handle_key(1073741904);
         int vol0 = cfg.volume;
-        for (int i = 0; i < 30; i++) menu_handle_key(1073741903);
-        test_assert(vol == 95 && vol0 == 0 && cfg.volume == 100, "opcoes: volume 0..100");
+        for (int i = 0; i < 110; i++) menu_handle_key(1073741903);
+        test_assert(vol == 99 && vol0 == 0 && cfg.volume == 100, "opcoes: volume 0..100, passo original de 1");
         menu_set_selection(2);
         menu_handle_key(13);
         int walls_off = cfg.show_walls;
@@ -858,6 +873,9 @@ int selftest_run(void) {
         menu_handle_key(13); /* Voltar */
         test_assert(menu_get_state() == MENU_STATE_MAIN && cfg.day_minutes == 4,
                     "opcoes: Voltar retorna ao menu anterior sem alterar valores");
+        test_assert(config_load(&loaded, "bbb.cfg") && loaded.day_minutes == cfg.day_minutes &&
+                    loaded.volume == cfg.volume && loaded.show_walls == cfg.show_walls,
+                    "opcoes: Voltar grava os valores do painel no arquivo");
         menu_set_state(MENU_STATE_PAUSE);
         menu_set_state(MENU_STATE_OPTIONS);
         menu_handle_key(27); /* Esc volta ao estado anterior */
@@ -876,6 +894,9 @@ int selftest_run(void) {
         test_assert(cfg.day_minutes == day_main, "opcoes: setas so ajustam no painel de opcoes");
         menu_bind_config(NULL);
         menu_shutdown();
+        unlink("bbb.cfg");
+        test_assert(chdir(cwd_options) == 0 && rmdir(dir_options) == 0,
+                    "opcoes: persistencia testada sem sobrescrever bbb.cfg do jogador");
         unlink("analysis/.selftest/bbb-opt.cfg");
     }
 

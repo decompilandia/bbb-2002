@@ -122,11 +122,11 @@ quantizacao Q24/PCM substituem x87 e a mixagem DirectSound; nao se afirma
 identidade bit a bit com o driver antigo. O buffer SDL de 1024 frames e
 uma escolha operacional, nao um parametro provado do original.
 
-Limites de integracao: no build BBB_SDL_STUB o main atual nao encaminha
-g_config.volume para audio_events_set_volume, portanto inicia em 100%.
-config_apply ainda chama o backend legado sound.c. O integrador da frente
-de opcoes deve encaminhar percentual*128/100 a audio_events_set_volume.
-Esses arquivos estao fora do escopo autorizado desta frente.
+Integracao corrigida na frente painel de opcoes (2027-01-01): config_apply
+encaminha o percentual a audio_events_set_volume nos dois builds, tanto na
+inicializacao quanto no ajuste. Conversao (percentual*128+99)/100 preserva
+os 101 indices originais ao voltar a percentual inteiro no mixer; truncar
+percentual*128/100 perdia um ponto em varios valores (por exemplo 99).
 
 REPRODUCAO DAS VERIFICACOES
 

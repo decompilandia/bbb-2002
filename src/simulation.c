@@ -16,6 +16,7 @@
 #include "publicvote.h"
 #include "final_ranking.h"
 #include "profile.h"
+#include "config.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -327,8 +328,8 @@ int simulation_stage(void) { return sim.stage; }
 int simulation_profile_game(void) { return profile_game_for(sim.seed, sim.player); }
 int simulation_profile_secret(void) { return profile_secret_for(sim.seed, sim.player); }
 void simulation_set_day_minutes(int minutes) {
-    if (minutes < 1) minutes = 1;
-    if (minutes > 10) minutes = 10;
+    if (minutes < CONFIG_DAY_MINUTES_MIN) minutes = CONFIG_DAY_MINUTES_MIN;
+    if (minutes > CONFIG_DAY_MINUTES_MAX) minutes = CONFIG_DAY_MINUTES_MAX;
     day_scale = 4.0f / (float)minutes;
 }
 int simulation_day_minutes(void) { return (int)(4.0f / day_scale + 0.5f); }

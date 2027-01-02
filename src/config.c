@@ -1,6 +1,6 @@
 /* src/config.c */
 #include "config.h"
-#include "sound.h"
+#include "audio_events.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -56,9 +56,8 @@ static void clamp_config(Config *c)
     if (c->game_speed > 64) c->game_speed = 64;
     if (c->difficulty < 0) c->difficulty = 0;
     if (c->difficulty > 2) c->difficulty = 2;
-    /* Limits are a marked inference: the STRINGS table has only "min". */
-    if (c->day_minutes < 1) c->day_minutes = 1;
-    if (c->day_minutes > 10) c->day_minutes = 10;
+    if (c->day_minutes < CONFIG_DAY_MINUTES_MIN) c->day_minutes = CONFIG_DAY_MINUTES_MIN;
+    if (c->day_minutes > CONFIG_DAY_MINUTES_MAX) c->day_minutes = CONFIG_DAY_MINUTES_MAX;
 }
 
 void config_defaults(Config *config)
@@ -70,7 +69,7 @@ void config_defaults(Config *config)
     config->game_speed = 1;
     config->fullscreen = false;
     config->difficulty = 1;
-    config->day_minutes = 4; /* daycycle DAY_SECONDS 240 = 4 min */
+    config->day_minutes = CONFIG_DAY_MINUTES_DEFAULT;
     config->show_walls = true;
 }
 
@@ -161,5 +160,11 @@ void config_apply(const Config *config)
     if (config == NULL) {
         return;
     }
-    sound_set_master_volume(config->volume);
+    int percent = config->volume;
+    if (percent < 0) percent = 0;
+    if (percent > 100) percent = 100;
+    /* 00403530 uses integer percent. Round UP into the mixer's 0..128 API
+     * so its integer conversion back to percent preserves every 0..100 value.
+     * This backend is active with both SDL headers and the runtime bridge. */
+    audio_events_set_volume((percent * 128 + 99) / 100);
 }
