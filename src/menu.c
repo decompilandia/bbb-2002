@@ -405,6 +405,10 @@ static void info_scroll(int delta) {
     if (g_menu.help_scroll < 0) g_menu.help_scroll = 0;
     if (g_menu.help_scroll > last) g_menu.help_scroll = last;
 }
+int menu_info_offset(void) {
+    return g_menu.state == MENU_STATE_CREDITS ? g_menu.credits_page :
+           g_menu.state == MENU_STATE_HELP ? g_menu.help_scroll : 0;
+}
 
 static void render_info(void) {
     bool help = g_menu.state == MENU_STATE_HELP;

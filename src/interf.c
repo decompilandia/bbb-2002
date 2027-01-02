@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include "interf.h"
 
 /* Screen state structure */
@@ -133,6 +134,10 @@ void interf_shutdown(void)
         g_interface.menus[i].visible = false;
     }
     
+    g_interface.active_menu = MENU_NONE;
+    g_interface.transitioning = false;
+    g_interface.current_screen = SCREEN_NONE;
+    g_interface.previous_screen = SCREEN_NONE;
     g_interface.initialized = false;
 }
 
@@ -141,7 +146,7 @@ void interf_shutdown(void)
  */
 void interf_update(float dt)
 {
-    if (!g_interface.initialized) {
+    if (!g_interface.initialized || !isfinite(dt) || dt < 0.0f) {
         return;
     }
     
@@ -247,12 +252,15 @@ static void render_screen(ScreenID screen_id)
  */
 void interf_set_screen(ScreenID screen_id)
 {
+    if (!g_interface.initialized) return;
     if (screen_id <= SCREEN_NONE || screen_id >= SCREEN_COUNT) {
         fprintf(stderr, "interf_set_screen: invalid screen %d\n", screen_id);
         return;
     }
     
-    g_interface.screens[g_interface.current_screen].active = false;
+    if (g_interface.current_screen > SCREEN_NONE &&
+        g_interface.current_screen < SCREEN_COUNT)
+        g_interface.screens[g_interface.current_screen].active = false;
     g_interface.previous_screen = g_interface.current_screen;
     g_interface.current_screen = screen_id;
     g_interface.screens[screen_id].active = true;
@@ -287,7 +295,9 @@ void interf_show_menu(MenuID menu_id)
 
 void interf_hide_menu(void)
 {
-    if (g_interface.active_menu != MENU_NONE) {
+    if (!g_interface.initialized) return;
+    if (g_interface.active_menu > MENU_NONE &&
+        g_interface.active_menu < MENU_COUNT) {
         g_interface.menus[g_interface.active_menu].visible = false;
         g_interface.active_menu = MENU_NONE;
     }
@@ -411,6 +421,7 @@ void interf_assert_valid(void)
     if (g_interface.current_screen <= SCREEN_NONE || 
         g_interface.current_screen >= SCREEN_COUNT) {
         fprintf(stderr, "interf_assert_valid: invalid current screen\n");
+        return;
     }
     
     if (!g_interface.screens[g_interface.current_screen].active) {
@@ -420,7 +431,7 @@ void interf_assert_valid(void)
 
 bool interf_validate_resources(void)
 {
-    /* Fix signedness warning */
+    if (!g_interface.initialized) return false;
     for (int i = 0; i < SCREEN_COUNT; i++) {
         if (g_interface.screens[i].id != (ScreenID)i) {
             fprintf(stderr, "interf_validate_resources: screen %d ID mismatch\n", i);

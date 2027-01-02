@@ -57,6 +57,7 @@ void scene_sim_init(void)
  */
 void scene_sim_run(int num_ticks, const char *output_path)
 {
+    if (num_ticks < 0 || !output_path || !output_path[0]) return;
     printf("\n[SCENE] BBB 2002 Season Simulation\n");
     printf("[SCENE] Ticks: %d\n", num_ticks);
     printf("[SCENE] Participants: 12\n\n");
@@ -184,6 +185,7 @@ void scene_sim_run(int num_ticks, const char *output_path)
  */
 void scene_render_frame2(const char *path2, int extra_ticks)
 {
+    if (extra_ticks < 0 || !path2 || !path2[0]) return;
     printf("\n[SCENE] ========================================\n");
     printf("[SCENE] RENDERING FRAME2: %s ( +%d ticks)\n", path2, extra_ticks);
     printf("[SCENE] ========================================\n");
@@ -260,6 +262,8 @@ void scene_render_frame2(const char *path2, int extra_ticks)
 static void draw_rect(uint8_t *pixels, int img_w, int img_h,
                      int x, int y, int w, int h, const uint8_t color[3])
 {
+    if (!pixels || !color || img_w <= 0 || img_h <= 0 || w <= 0 || h <= 0)
+        return;
     for (int dy = 0; dy < h; dy++) {
         int py = y + dy;
         if (py < 0 || py >= img_h) continue;
@@ -301,6 +305,7 @@ static void draw_grid(uint8_t *pixels, int img_w, int img_h)
  */
 static bool write_ppm(const char *path, uint8_t *pixels, int w, int h)
 {
+    if (!path || !path[0] || !pixels || w <= 0 || h <= 0) return false;
     FILE *fp = fopen(path, "w");
     if (!fp) {
         fprintf(stderr, "[SCENE] Failed to open: %s\n", path);

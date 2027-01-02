@@ -99,13 +99,32 @@ static void menus(void (*check)(int, const char *)) {
 }
 
 static void actors(void (*check)(int, const char *)) {
+    int grounded=1,hit_matches=1;
+    for(int actor=0;actor<12;actor++)for(int frame=0;frame<72;frame++) {
+        /* Every DAT pose must put its last opaque shoe row on the anchor.
+         * The click mask must agree with those same rendered pixels. */
+        window_clear(0xf81f);
+        artwork_actor_scaled(actor,frame,320,250,false,1.f);
+        int shoe=0;
+        for(int yy=130;yy<275;yy++)for(int xx=270;xx<370;xx++) {
+            int opaque=window_get_pixel(xx,yy)!=0xf81f;
+            if(yy==250 && opaque)shoe=1;
+            if(yy>250 && opaque)grounded=0;
+            if(opaque!=artwork_actor_hit(actor,frame,320,250,false,1.f,xx,yy))hit_matches=0;
+        }
+        grounded &= shoe;
+    }
+    check(grounded,"jogador: pes no piso nos 864 sprites originais, sem pixels abaixo da ancora");
+    check(hit_matches,"jogador: clique coincide com pixels opacos dos 864 sprites");
     isolate_player(270,350);
     house_render_shutdown(); house_render_init();
     walk_order(0,310,360);
     int stable = 1, captures = 1;
     float time = 0;
     for (int tick = 0; tick < 60; tick++) {
-        float dt = 1.f/240;
+        /* Avoid sampling exactly on a cycle boundary: the reference clock
+         * and accumulated floating point distance round independently. */
+        float dt = 1.f/241;
         walk_update(dt); house_render_update(dt); time += dt;
         house_render_frame();
         memcpy(saved,window_get_framebuffer(),sizeof saved);
@@ -125,9 +144,9 @@ static void actors(void (*check)(int, const char *)) {
             captures &= shot(name);
         }
     }
-    check(stable && captures,"bug 2: 240 FPS conserva identidade/direcao, frames DAT e redraw identico");
+    check(stable && captures,"bug 2: 241 FPS conserva identidade/direcao, frames DAT e redraw identico");
     /* Stopping preserves the last heading and mirror. */
-    game_get_state()->participants[0].state = PARTICIPANT_STATE_ALIVE;
+    walk_stop(0);
     house_render_frame(); memcpy(saved,window_get_framebuffer(),sizeof saved);
     Participant *p = &game_get_state()->participants[0];
     int sx,sy; house_view_project(p->x,p->y,&sx,&sy);
@@ -136,12 +155,16 @@ static void actors(void (*check)(int, const char *)) {
           "bug 2: parar nao troca direcao nem espelha o sprite");
     isolate_player(270,350);
     walk_order(0,230,360); walk_update(.01f); house_render_update(.01f);
-    game_get_state()->participants[0].state = PARTICIPANT_STATE_ALIVE;
+    walk_stop(0);
     house_render_frame(); memcpy(saved,window_get_framebuffer(),sizeof saved);
     house_view_project(p->x,p->y,&sx,&sy);
     house_view_background(); artwork_actor_scaled(0,5,sx,sy,true,house_view_scale());
     check(same_rect(saved,window_get_framebuffer(),sx-20,sy-65,40,54),
           "bug 2: espelhamento para a esquerda persiste ao parar");
+    float stopped_phase=walk_animation_time(0);
+    for(int t=0;t<120;t++) { walk_update(1.f/60);house_render_update(1.f/60); }
+    check(stopped_phase>0 && walk_animation_time(0)==stopped_phase,
+          "jogador: animacao avanca com deslocamento e congela ao parar");
 }
 
 static void collisions(void (*check)(int, const char *)) {
@@ -260,7 +283,7 @@ static void camera(void (*check)(int, const char *)) {
 
 void bug_selftest_run(void (*check)(int, const char *)) {
     shot_dir = getenv("BBB_BUG_SHOTS_DIR");
-    if (!shot_dir) shot_dir = "/tmp/bbb-bugs";
+    if (!shot_dir) shot_dir = "analysis/.selftest/bugs";
     mkdir(shot_dir,0755);
     int initialized = window_init() && font_init() && font_load();
     check(initialized,"bugs: framebuffer e fonte originais inicializados");

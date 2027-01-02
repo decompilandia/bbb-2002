@@ -81,6 +81,7 @@ void menu_set_selection(int index);
 
 /* Check if menu is active */
 bool menu_is_active(void);
+int menu_info_offset(void);
 
 /* String access */
 const char *menu_get_string(int string_id);

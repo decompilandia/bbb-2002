@@ -69,7 +69,9 @@ int main(void) {
     assert(sx>=0); click(sx,sy);
     assert(house_input_menu_open() && house_input_target()==1 && g->active_participant_id==5);
     capture("/tmp/bbb-fiel-acoes.ppm");
-    click(410,84); assert(!house_input_menu_open() && walk_is_moving(5));
+    int menu_x,menu_y;
+    house_input_menu_bounds(&menu_x,&menu_y,NULL,NULL);
+    click(menu_x+20,menu_y+42); assert(!house_input_menu_open() && walk_is_moving(5));
     /* Floor orders share the rendering projection; they never select another actor. */
     house_input_close();
     bool floor_order=false;

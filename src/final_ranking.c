@@ -27,8 +27,9 @@ static void final_three_sort_desc_stable(int ids[3], int percents[3]) {
 int final_three_resolve(const int ids[3], const int percents[3],
                         int player_id, FinalThreeResult *out) {
     if (!ids || !percents || !out) return -1;
+    for (int i = 0; i < 3; i++)
+        if (percents[i] < 0 || percents[i] > 100) return -1;
     for (int i = 0; i < 3; i++) {
-        if (percents[i] < 0) return -1;
         out->ordered_ids[i] = ids[i];
         out->ordered_percents[i] = percents[i];
     }

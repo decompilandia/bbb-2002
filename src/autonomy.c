@@ -12,6 +12,7 @@
 #include "roster.h"
 #include "pool.h"
 #include "confessional.h"
+#include "house_objects.h"
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -22,6 +23,8 @@ typedef struct {
     float timer, approach_timer;
     int follow_x, follow_y;
     bool moving, resolved;
+    int guest_of;
+    float retry;
     char fsm[32];
 } Actor;
 static Actor actors[GAME_MAX_PARTICIPANTS];
@@ -37,6 +40,7 @@ void autonomy_reset(void) {
     for(int i=0;i<GAME_MAX_PARTICIPANTS;i++) {
         actors[i].action=actors[i].partner=actors[i].third=-1;
         actors[i].last_action=actors[i].last_chore=-1;
+        actors[i].guest_of=-1;
         strcpy(actors[i].fsm,"DEFAULT");
     }
 }
@@ -53,6 +57,7 @@ static void abort_object(int id,const char *msg,Participant *p) {
 }
 static void begin(int id,int action,int partner,int third,int x,int y) {
     Actor *a=&actors[id]; a->action=action; a->partner=partner; a->third=third;
+    a->guest_of=-1;
     a->timer=a->approach_timer=0; a->resolved=false; a->moving=true;
     a->follow_x=x; a->follow_y=y;
     strcpy(a->fsm,partner>=0?"WALK_PERSON":"WALK"); walk_order(id,x,y);
@@ -71,6 +76,8 @@ static int low_need(int id,int action) {
     /* 412/414 sao a via de recuperar Alimentacao (STRING 362); nao se
      * bloqueia comer/roubar por fome baixa. */
     if(action==412 || action==414)food=0;
+    if(action==399 || action==400)energy=food=hygiene=0;
+    if(action>=409 && action<=411)hygiene=food=energy=0;
     if(n->acceptance<acceptance)return 375;
     if(n->fun<motivation)return 376;
     if(n->sleep<energy)return 377;
@@ -118,6 +125,17 @@ bool autonomy_interact(int id,int partner,int action,int third) {
         return false;
     }
     if(action==388 && (!valid(third)||third==id||third==partner))return false;
+    /* A real menu takes time to use. Once accepted, the NPC waits for the
+     * approaching speaker instead of walking away for the whole timeout. */
+    if(partner!=simulation_player()) {
+        /* Autonomous invitations wait for an idle recipient. Cancelling an
+         * NPC's route/activity on every invitation starves that NPC forever. */
+        if(id!=simulation_player() &&
+           (actors[partner].guest_of>=0 || actors[partner].action!=-1))return false;
+        walk_stop(partner);
+        actors[partner].action=-1; actors[partner].moving=false;
+        actors[partner].guest_of=id;
+    }
     Participant *p=game_get_participant(partner);
     begin(id,action,partner,third,p->x+12,p->y+8); return true;
 }
@@ -152,13 +170,30 @@ void autonomy_order(int id,int activity) {
         }
         return;
     }
-    const RoomId dest[]={ROOM_COZINHA,ROOM_QUARTO,ROOM_BANHO,ROOM_SALA,ROOM_PISCINA};
-    const RoomInfo *r=rooms_get(dest[activity]);
-    int x=r->x+r->w/2,y=r->y+r->h/2;
-    if(activity==4) { x=392+id%3*7; y=218+id%2*4; }
     int action=defaults[activity];
     /* STRING 362: com fome, come o que houver na mesa ou prepara no fogao. */
     if(activity==0 && simulation_table_food()<0) action=408;
+    /* Use the same furniture as clicking, preferring unclaimed destinations.
+     * Room centres sent everyone to the same spot, sometimes inside a wall. */
+    int best=-1; float score=INFINITY;
+    Participant *p=game_get_participant(id);
+    for(int k=0;k<house_objects_count;k++) {
+        const HouseObject *o=&house_objects[k]; bool supports=false;
+        for(int j=0;j<8 && o->actions[j];j++)if(o->actions[j]==action)supports=true;
+        if(!supports)continue;
+        float cost=hypotf(p->x-o->x,p->y-o->y)+(float)(rand()%20);
+        for(int j=0;j<GAME_MAX_PARTICIPANTS;j++)
+            if(j!=id && actors[j].action>=399 &&
+               abs(actors[j].follow_x-o->x)<28 && abs(actors[j].follow_y-(o->y-12))<24)cost+=200;
+        if(cost<score) { score=cost; best=k; }
+    }
+    if(best<0)return;
+    const HouseObject *o=&house_objects[best];
+    int x=o->x,y=o->y-12;
+    /* Separate approaches to shared fixtures and pool water. */
+    if(activity==0 || activity==2 || activity==4) {
+        x+=(id%3-1)*10; y+=(id/3%3-1)*5;
+    }
     autonomy_object(id,action,x,y);
 }
 int autonomy_social_chance(int id,int partner,int action) {
@@ -306,9 +341,23 @@ void autonomy_actor_update(int id,Needs *n,float dt) {
     float base=40+roster_attribute(id,ATTR_HUMOR)*5+(trait==0?10:trait==2?-10:0);
     if(motivation>=base && n->fun<base)n->fun=base;
     if(motivation<base)n->fun=motivation; /* Motivation has a personality floor, manual. */
+    if(a->guest_of>=0) {
+        int host=a->guest_of;
+        if(valid(host) && actors[host].partner==id && actors[host].action>=380 &&
+           actors[host].action<=392) {
+            p->state=actors[host].moving?PARTICIPANT_STATE_ALIVE:PARTICIPANT_STATE_TALKING;
+            strcpy(a->fsm,actors[host].moving?"WALK_PERSON":"LISTENING");
+            return;
+        }
+        a->guest_of=-1;
+        strcpy(a->fsm,"DEFAULT"); p->state=PARTICIPANT_STATE_ALIVE;
+    }
     if(a->action==-1) {
         /* The human participant never receives an autonomous movement order. */
         if(id==simulation_player() && !simulation_watching())return;
+        a->retry-=dt;
+        if(a->retry>0)return;
+        a->retry=.5f+(float)(id%4)*.2f;
         int urgent=needs_get_urgent(n), action=urgent;
         if(100-needs_get_priority(n,urgent)>45) {
             int trait=simulation_trait(id);
@@ -317,18 +366,33 @@ void autonomy_actor_update(int id,Needs *n,float dt) {
         if(action==3) {
             int partner=(id+1+rand()%11)%12;
             if(valid(partner))autonomy_interact(id,partner,380+rand()%6,-1);
-        } else autonomy_order(id,action);
+        } else {
+            /* Avoid every hungry actor queuing at the single kitchen. */
+            int users=0;
+            for(int j=0;j<GAME_MAX_PARTICIPANTS;j++)
+                if(j!=id && actors[j].action==defaults[action])users++;
+            if(action==0)for(int j=0;j<GAME_MAX_PARTICIPANTS;j++)
+                if(j!=id && actors[j].action==408)users++;
+            if(users>=(action==0 || action==2?2:3) &&
+               100-needs_get_priority(n,urgent)>20)action=action==4?1:4;
+            autonomy_order(id,action);
+        }
         return;
     }
     if(a->moving) {
+        a->approach_timer+=dt;
+        if(a->approach_timer>45) {
+            walk_stop(id); a->action=-1; a->moving=false; a->retry=1;
+            strcpy(a->fsm,"DEFAULT"); return;
+        }
         if(a->partner>=0) {
-            if(!valid(a->partner)) { a->action=-1; a->moving=false; return; }
+            if(!valid(a->partner)) { walk_stop(id); abort_object(id,NULL,p); return; }
             Participant *b=game_get_participant(a->partner);
             bool near=abs(p->x-b->x)<=35 && abs(p->y-b->y)<=25;
             if(near)walk_finish_near(id,20);
             if(!near || walk_is_moving(id)) {
-                a->timer+=dt; a->approach_timer+=dt;
-                if(a->timer>30) { a->action=-1; a->moving=false; return; }
+                a->timer+=dt;
+                if(a->timer>40) { walk_stop(id); abort_object(id,NULL,p); return; }
                 if(!walk_is_moving(id) || (a->approach_timer>=.5f &&
                    (abs(a->follow_x-b->x-12)>12 || abs(a->follow_y-b->y-8)>8))) {
                     a->follow_x=b->x+12; a->follow_y=b->y+8; a->approach_timer=0;
@@ -340,7 +404,13 @@ void autonomy_actor_update(int id,Needs *n,float dt) {
             /* Several actors may use the same furniture. An accessible
              * approach within the separation radius is sufficient; waiting
              * for an occupied exact waypoint used to stall forever. */
-            if(!walk_finish_near(id,10))return;
+            if(!walk_finish_near(id,10)) {
+                if(!walk_is_moving(id)) {
+                    a->action=-1; a->moving=false; a->retry=1;
+                    strcpy(a->fsm,"DEFAULT");
+                }
+                return;
+            }
         } else if(walk_is_moving(id))return;
         a->moving=false; a->timer=0;
     }
@@ -356,6 +426,6 @@ void autonomy_actor_update(int id,Needs *n,float dt) {
     if(n->fun<0)n->fun=0;
     p->room_id=rooms_at_point(p->x,p->y);
     p->stamina=(uint8_t)n->sleep; p->social=(uint8_t)n->acceptance;
-    if(a->timer>12) { a->action=-1; p->state=PARTICIPANT_STATE_ALIVE; }
+    if(a->timer>12) { a->action=-1; strcpy(a->fsm,"DEFAULT"); p->state=PARTICIPANT_STATE_ALIVE; }
 }
 void autonomy_update(Needs *n,float dt) { autonomy_actor_update(simulation_player(),n,dt); }

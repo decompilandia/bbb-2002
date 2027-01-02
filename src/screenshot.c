@@ -116,6 +116,7 @@ void screenshot_set_directory(const char *directory)
         screenshot_directory[0] = '\0';
         return;
     }
+    if (strlen(directory) >= sizeof(screenshot_directory)) return;
     snprintf(screenshot_directory, sizeof(screenshot_directory), "%s", directory);
 }
 

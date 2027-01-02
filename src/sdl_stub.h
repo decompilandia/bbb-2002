@@ -49,6 +49,7 @@ typedef struct {int x,y,w,h;} SDL_Rect;
 #define SDL_WINDOWEVENT     0x200
 
 #define SDL_WINDOWEVENT_SIZE_CHANGED  5
+#define SDL_WINDOWEVENT_FOCUS_LOST 13
 
 /* Key codes */
 #define SDLK_ESCAPE 0x1B

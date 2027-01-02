@@ -57,6 +57,18 @@
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <sys/stat.h>
+
+/* Keep test artifacts in the checkout, including anonymous streams. */
+static FILE *selftest_tmpfile(void) {
+    char path[]="analysis/.selftest/stream-XXXXXX";
+    int fd=mkstemp(path);
+    if(fd<0)return NULL;
+    unlink(path);
+    FILE *fp=fdopen(fd,"w+b");
+    if(!fp)close(fd);
+    return fp;
+}
 
 static int g_tests_passed = 0;
 static int g_tests_failed = 0;
@@ -127,6 +139,7 @@ static void event_probe(DaycycleEvent ev, int day, DayPhase phase, void *user)
 }
 
 int selftest_run(void) {
+    mkdir("analysis",0755); mkdir("analysis/.selftest",0755);
     char save_path[512];
     static GameState before_copy;
     GameState *state_before = &before_copy;
@@ -172,7 +185,7 @@ int selftest_run(void) {
     test_assert(game_get_alive_count() == alive_before_elim - 1, "alive count after elimination");
 
     /* 8. Save game */
-    snprintf(save_path, sizeof save_path, "/tmp/bbb-selftest.sav");
+    snprintf(save_path, sizeof save_path, "analysis/.selftest/bbb-selftest.sav");
     test_assert(Save_Save(save_path) == 1, "save game");
 
     /* Capture state before load */
@@ -258,8 +271,8 @@ int selftest_run(void) {
     {
         Config c, d;
         config_defaults(&c); c.volume = 42; c.game_speed = 3;
-        test_assert(config_save(&c, "/tmp/bbb-test.cfg"), "config_save");
-        test_assert(config_load(&d, "/tmp/bbb-test.cfg") &&
+        test_assert(config_save(&c, "analysis/.selftest/bbb-test.cfg"), "config_save");
+        test_assert(config_load(&d, "analysis/.selftest/bbb-test.cfg") &&
                     d.volume == 42 && d.game_speed == 3,
                     "config roundtrip");
     }
@@ -309,9 +322,9 @@ int selftest_run(void) {
                     le32_read((uint8_t *)path + 0x100) == SAVE_MAGIC &&
                     Save_MakeFilename(path, 263, "C:/BBB") == 0,
                     "save: MakeFilename usa formato original e magic em +0x100");
-        test_assert(Save_Validate("/tmp/nao-existe-bbb.sav") == 0,
+        test_assert(Save_Validate("analysis/.selftest/nao-existe-bbb.sav") == 0,
                     "save: Validate rejeita arquivo inexistente");
-        const char *trunc = "/tmp/bbb-truncado.sav";
+        const char *trunc = "analysis/.selftest/bbb-truncado.sav";
         FILE *tf = fopen(trunc, "wb");
         uint8_t only_magic[4];
         le32_write(only_magic, SAVE_MAGIC);
@@ -328,7 +341,7 @@ int selftest_run(void) {
         SaveBlockB b = {{0}}, b2 = {{0}};
         for (int i = 0; i < SAVE_BLOCK_A_SIZE; i++) a.data[i] = (uint8_t)(i * 3 + 1);
         for (int i = 0; i < SAVE_BLOCK_B_SIZE; i++) b.data[i] = (uint8_t)(i * 5 + 7);
-        FILE *fp = tmpfile();
+        FILE *fp = selftest_tmpfile();
         int ok = fp && Save_WriteBlockA(&a, fp) == 1 &&
                  Save_WriteBlockB(&b, fp) == 1 &&
                  ftell(fp) == (long)(SAVE_BLOCK_A_SIZE + SAVE_BLOCK_B_SIZE);
@@ -349,7 +362,7 @@ int selftest_run(void) {
         le16_write((uint8_t *)&s + 0x44, 0x1234);
         le32_write((uint8_t *)&s + 0x58, 0xDEADBEEFu);
         uint8_t got[6] = {0};
-        fp = tmpfile();
+        fp = selftest_tmpfile();
         ok = fp && Save_WriteShortInt(&s, fp) == 1 && ftell(fp) == 6;
         if (fp) {
             rewind(fp);
@@ -366,7 +379,7 @@ int selftest_run(void) {
     {
         /* Layout do arquivo original + preservacao byte-a-byte dos blocos
          * opacos (meta A/B, bloco A/B, short blocks). */
-        const char *sp = "/tmp/bbb-layout.sav";
+        const char *sp = "analysis/.selftest/bbb-layout.sav";
         uint8_t ma[SAVE_OBJ_META_A_SIZE], mb[SAVE_OBJ_META_B_SIZE];
         uint8_t ba[SAVE_BLOCK_A_SIZE], bb[SAVE_BLOCK_B_SIZE];
         uint8_t sa[SAVE_SHORT_INT_SIZE], sb[SAVE_SHORT_INT_SIZE];
@@ -448,7 +461,7 @@ int selftest_run(void) {
                 diary_count() == 3 && diary_count_for(1) == 2 &&
                 diary_last_for(1) && diary_last_for(1)->mood == 100 &&
                 diary_get(0) && diary_get(0)->participant_id == 1 &&
-                !diary_add(1, 4, 9, 0, NULL) && diary_dump("/tmp/bbb-diary.txt"),
+                !diary_add(1, 4, 9, 0, NULL) && diary_dump("analysis/.selftest/bbb-diary.txt"),
                 "diary add/count/last/dump");
     diary_shutdown();
     {
@@ -547,11 +560,18 @@ int selftest_run(void) {
                 "bola gera traco Conversador e fixa personagem humano");
     int x[16],y[16];
     for(int i=0;i<12;i++) { x[i]=g->participants[i].x; y[i]=g->participants[i].y; }
-    simulation_update(3);
-    int moved=0;
-    for(int i=0;i<12;i++)if(i!=5 && (x[i]!=g->participants[i].x || y[i]!=g->participants[i].y))moved++;
-    test_assert(moved==11 && g->participants[5].x==x[5] && g->participants[5].y==y[5],
-                "11 autonomos; humano espera ordens sem trocar de ator");
+    int active[12]={0},human_still=1;
+    for(int t=0;t<120;t++) {
+        simulation_update(.1f);
+        human_still &= g->participants[5].x==x[5] && g->participants[5].y==y[5];
+        for(int i=0;i<12;i++)if(i!=5 &&
+            (x[i]!=g->participants[i].x || y[i]!=g->participants[i].y ||
+             g->participants[i].state==PARTICIPANT_STATE_TALKING))active[i]=1;
+    }
+    int autonomous=0;
+    for(int i=0;i<12;i++)if(i!=5)autonomous+=active[i];
+    test_assert(autonomous==11 && human_still && g->active_participant_id==5,
+                "11 autonomos caminham ou conversam em 12s; humano espera ordens sem trocar de ator");
     int before=g->day_tick; g->paused=true; simulation_update(80);
     test_assert(before==g->day_tick,"pausa congela o jogo"); g->paused=false;
     relations_set_affinity(5,1,0); relations_set_affinity(1,5,0);
@@ -616,9 +636,9 @@ int selftest_run(void) {
         }
         if(screen==SIM_GROUP && stage==1 && !saved) {
             saved=1; int saved_tick=g->day_tick,leader=simulation_leader();
-            test_assert(Save_Save("/tmp/bbb-live-save.sav")==1,"salvar durante voto do grupo");
+            test_assert(Save_Save("analysis/.selftest/bbb-live-save.sav")==1,"salvar durante voto do grupo");
             simulation_auto(); simulation_auto(); simulation_auto(); simulation_update(20);
-            test_assert(Save_Load("/tmp/bbb-live-save.sav")==1 && simulation_screen()==SIM_GROUP &&
+            test_assert(Save_Load("analysis/.selftest/bbb-live-save.sav")==1 && simulation_screen()==SIM_GROUP &&
                         simulation_stage()==1 && g->day_tick==saved_tick && simulation_leader()==leader &&
                         simulation_player()==5 && g->active_participant_id==5,"load restaura voto pendente, personagem e relogio");
         }
@@ -802,8 +822,8 @@ int selftest_run(void) {
         test_assert(cfg.volume == 100 && cfg.day_minutes == 4 && cfg.show_walls,
                     "opcoes: padroes de volume/duracao/paredes");
         cfg.day_minutes = 7; cfg.volume = 55; cfg.show_walls = false;
-        test_assert(config_save(&cfg, "/tmp/bbb-opt.cfg") &&
-                    config_load(&loaded, "/tmp/bbb-opt.cfg") &&
+        test_assert(config_save(&cfg, "analysis/.selftest/bbb-opt.cfg") &&
+                    config_load(&loaded, "analysis/.selftest/bbb-opt.cfg") &&
                     loaded.day_minutes == 7 && loaded.volume == 55 && !loaded.show_walls,
                     "opcoes: duracao/volume/paredes persistem no cfg");
         config_defaults(&cfg);
@@ -856,7 +876,7 @@ int selftest_run(void) {
         test_assert(cfg.day_minutes == day_main, "opcoes: setas so ajustam no painel de opcoes");
         menu_bind_config(NULL);
         menu_shutdown();
-        unlink("/tmp/bbb-opt.cfg");
+        unlink("analysis/.selftest/bbb-opt.cfg");
     }
 
     /* 17b. Frente 6: cozinha/mesa (STRINGS 362, 361/378/462, 403/408/412/414,
@@ -1090,16 +1110,16 @@ int selftest_run(void) {
         diary_init();
         test_assert(diary_add(1, 2, 14, 0, "teste dump 1") &&
                     diary_add(2, 2, 15, 0, "teste dump 2") &&
-                    diary_dump("/tmp/bbb-diary-f11.txt"),
+                    diary_dump("analysis/.selftest/bbb-diary-f11.txt"),
                     "diary: dump de duas entradas");
         {
-            FILE *df = fopen("/tmp/bbb-diary-f11.txt", "r");
+            FILE *df = fopen("analysis/.selftest/bbb-diary-f11.txt", "r");
             int lines = 0, c;
             while (df && (c = fgetc(df)) != EOF)
                 if (c == '\n') lines++;
             if (df) fclose(df);
             test_assert(lines == 2, "diary: dump roundtrip com uma linha por entrada");
-            unlink("/tmp/bbb-diary-f11.txt");
+            unlink("analysis/.selftest/bbb-diary-f11.txt");
         }
         diary_clear();
         test_assert(confessional_text_for_action(413) &&
@@ -1135,16 +1155,16 @@ int selftest_run(void) {
      * conferido nos arquivos extraidos/) e contrato do launcher. */
     {
         char hex[65];
-        FILE *sf = fopen("/tmp/bbb-portmaster-abc.txt", "wb");
+        FILE *sf = fopen("analysis/.selftest/bbb-portmaster-abc.txt", "wb");
         if (sf) { fputs("abc", sf); fclose(sf); }
-        bool sha_ok = portmaster_sha256_file("/tmp/bbb-portmaster-abc.txt", hex) &&
+        bool sha_ok = portmaster_sha256_file("analysis/.selftest/bbb-portmaster-abc.txt", hex) &&
             !strcmp(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-        unlink("/tmp/bbb-portmaster-abc.txt");
-        sf = fopen("/tmp/bbb-portmaster-empty.txt", "wb");
+        unlink("analysis/.selftest/bbb-portmaster-abc.txt");
+        sf = fopen("analysis/.selftest/bbb-portmaster-empty.txt", "wb");
         if (sf) fclose(sf);
-        sha_ok = sha_ok && portmaster_sha256_file("/tmp/bbb-portmaster-empty.txt", hex) &&
+        sha_ok = sha_ok && portmaster_sha256_file("analysis/.selftest/bbb-portmaster-empty.txt", hex) &&
             !strcmp(hex, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-        unlink("/tmp/bbb-portmaster-empty.txt");
+        unlink("analysis/.selftest/bbb-portmaster-empty.txt");
         test_assert(sha_ok, "portmaster: SHA-256 vetores conhecidos");
 
         const char *dat_path = NULL;
@@ -1159,7 +1179,7 @@ int selftest_run(void) {
                     portmaster_verify_file(dat_path, PORTMASTER_BBB_DAT_SIZE,
                         "0000000000000000000000000000000000000000000000000000000000000000") ==
                     PORTMASTER_ERR_HASH &&
-                    portmaster_verify_dat("/tmp/bbb-portmaster-nao-existe") ==
+                    portmaster_verify_dat("analysis/.selftest/bbb-portmaster-nao-existe") ==
                     PORTMASTER_ERR_OPEN,
                     "portmaster: rejeita tamanho/hash errados e arquivo ausente");
 
@@ -1655,10 +1675,10 @@ int selftest_run(void) {
           test_assert(strstr(sl.line[1], ": 0") != NULL &&
                       strstr(sl.line[3], ": 0") != NULL,
                       "frente25: status_lines ignora necessidade NaN/infinita"); }
-        { FILE *cf = fopen("/tmp/bbb-f26.cfg", "w");
+        { FILE *cf = fopen("analysis/.selftest/bbb-f26.cfg", "w");
           fputs("volume=2147483648\ngame_speed=abc\nshow_walls=garbage\n"
                 "fullscreen=yes\ndifficulty=2\n", cf); fclose(cf);
-          Config cc; config_load(&cc, "/tmp/bbb-f26.cfg");
+          Config cc; config_load(&cc, "analysis/.selftest/bbb-f26.cfg");
           test_assert(cc.volume == 100 && cc.game_speed == 1 &&
                       cc.show_walls && cc.fullscreen && cc.difficulty == 2,
                       "frente26: config ignora overflow/lixo, mantem default"); }
@@ -1700,7 +1720,7 @@ int selftest_run(void) {
                       "frente27: daycycle ignora dt nao finito e fase invalida"); }
         test_assert(talk_select_frame_at(0, -1) == -1,
                     "frente27: talk recusa frame_offset negativo");
-        { bool ok28 = ppm_render_frame("/tmp/bbb-f28.ppm", 4, 4);
+        { bool ok28 = ppm_render_frame("analysis/.selftest/bbb-f28.ppm", 4, 4);
           bool had = ok28 && ppm_get_last_path() != NULL && ppm_get_last_size() > 0;
           bool bad = ppm_render_frame(NULL, 4, 4);
           test_assert(had && !bad && ppm_get_last_path() == NULL &&
@@ -1750,26 +1770,26 @@ int selftest_run(void) {
           paredao_screen_render(); paredao_screen_key(1073741903);
           g30->voting.nominee_count = saved_n; g30->voting.nominees[0] = saved_nom;
           test_assert(1, "frente30: paredao render com indicados invalidos nao quebra"); }
-        { FILE *fp31 = fopen("/tmp/bbb-f31-trunc.sav", "wb");
+        { FILE *fp31 = fopen("analysis/.selftest/bbb-f31-trunc.sav", "wb");
           unsigned magic31 = SAVE_MAGIC;
           if (fp31) { fwrite(&magic31, 4, 1, fp31); fclose(fp31); }
-          test_assert(fp31 && Save_Validate("/tmp/bbb-f31-trunc.sav") == 0 &&
+          test_assert(fp31 && Save_Validate("analysis/.selftest/bbb-f31-trunc.sav") == 0 &&
                       Save_Validate(NULL) == 0,
                       "frente31: save truncado (so magic) nao valida");
-          remove("/tmp/bbb-f31-trunc.sav"); }
+          remove("analysis/.selftest/bbb-f31-trunc.sav"); }
         { int count31 = game_get_state()->participant_count;
-          int ok31 = Save_Save("/tmp/bbb-f31-ext.sav") == 1 &&
-                     truncate("/tmp/bbb-f31-ext.sav", (off_t)SAVE_FIXED_SIZE) == 0;
-          FILE *fp31 = ok31 ? fopen("/tmp/bbb-f31-ext.sav", "ab") : NULL;
+          int ok31 = Save_Save("analysis/.selftest/bbb-f31-ext.sav") == 1 &&
+                     truncate("analysis/.selftest/bbb-f31-ext.sav", (off_t)SAVE_FIXED_SIZE) == 0;
+          FILE *fp31 = ok31 ? fopen("analysis/.selftest/bbb-f31-ext.sav", "ab") : NULL;
           if (fp31) { unsigned ext31[2] = {0x45585431u, 14u};
                       unsigned char rec31[128] = {0};
                       fwrite(ext31, 4, 2, fp31); fwrite(rec31, 1, sizeof rec31, fp31);
                       fclose(fp31); }
           test_assert(ok31 && fp31 && count31 <= 12 &&
-                      Save_Load("/tmp/bbb-f31-ext.sav") == 0 &&
+                      Save_Load("analysis/.selftest/bbb-f31-ext.sav") == 0 &&
                       game_get_state()->participant_count == count31,
                       "frente31: extensao divergente do global nao carrega");
-          remove("/tmp/bbb-f31-ext.sav"); }
+          remove("analysis/.selftest/bbb-f31-ext.sav"); }
         { int init31 = sound_init();
           sound_set_master_volume(9999); sound_set_master_volume(-5);
           test_assert(init31 && sound_load_effect(1, NULL, 100) == -1 &&
@@ -1832,7 +1852,7 @@ int selftest_run(void) {
                     "frente33: autonomy fsm fora dos slots nao deref");
         { Config c34; config_defaults(&c34); c34.volume = 42;
           test_assert(!config_load(&c34, NULL) && c34.volume == 42 &&
-                      !config_load(&c34, "/tmp/bbb-inexistente-f34.cfg") && c34.volume == 42,
+                      !config_load(&c34, "analysis/.selftest/bbb-inexistente-f34.cfg") && c34.volume == 42,
                       "frente34: config_load falho nao sobrescreve config"); }
         test_assert(diary_count_for(GAME_MAX_PARTICIPANTS) == 0 &&
                     diary_last_for(GAME_MAX_PARTICIPANTS) == NULL &&
@@ -1855,8 +1875,8 @@ int selftest_run(void) {
           test_assert(strstr(sl35.line[0], "100") != NULL &&
                       strstr(sl35.line[1], ": 0") != NULL,
                       "frente35: status_lines float gigante nao vira cast UB"); }
-        test_assert(!ppm_render_frame("/tmp/bbb-f35.ppm", INT_MAX, 4) &&
-                    !ppm_render_frame("/tmp/bbb-f35.ppm", 4, INT_MAX),
+        test_assert(!ppm_render_frame("analysis/.selftest/bbb-f35.ppm", INT_MAX, 4) &&
+                    !ppm_render_frame("analysis/.selftest/bbb-f35.ppm", 4, INT_MAX),
                     "frente35: ppm_render recusa dimensao gigante");
         test_assert(!party_has_guest(GAME_MAX_PARTICIPANTS) &&
                     party_fun_bonus(GAME_MAX_PARTICIPANTS) == 0.0f &&

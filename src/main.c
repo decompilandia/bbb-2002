@@ -63,6 +63,7 @@ static SDL_Window *g_window = NULL;
 static SDL_Renderer *g_renderer = NULL;
 static SDL_Texture *g_frame_texture = NULL;
 static bool g_running = true;
+static bool g_mouse_pressed[6];
 
 /* ---- Rodada 32: modulos da r31 ligados ao loop jogavel ---- */
 static Config g_config;
@@ -428,17 +429,10 @@ static void render_frame(void)
         SDL_RenderPresent(g_renderer);
 }
 
-static void main_loop(void)
+/* One production frame, also exercised by the SDL integration test. */
+static void run_frame(float dt)
 {
-    /* Equivalent to frame loop at 0x40f270 */
     SDL_Event event;
-    uint32_t last_time = SDL_GetTicks();
-
-    while (g_running) {
-        uint32_t current_time = SDL_GetTicks();
-        float dt = (current_time - last_time) / 1000.0f;
-        last_time = current_time;
-
         while (SDL_PollEvent(&event)) {
             handle_event(&event);
         }
@@ -464,6 +458,16 @@ static void main_loop(void)
             g_tick++;
         }
         render_frame();
+}
+
+static void main_loop(void)
+{
+    uint32_t last_time = SDL_GetTicks();
+    while (g_running) {
+        uint32_t current_time = SDL_GetTicks();
+        float dt = (current_time - last_time) / 1000.0f;
+        last_time = current_time;
+        run_frame(dt);
 
         /* Cap frame rate */
         uint32_t elapsed = SDL_GetTicks() - current_time;
@@ -499,6 +503,8 @@ static void handle_event(const SDL_Event *event)
         break;
 
     case SDL_KEYDOWN:
+        /* SDL repeats KEYDOWN while held. Discrete UI commands consume edges. */
+        if (event->key.repeat) break;
         if (menu_is_active()) {
             menu_handle_key(event->key.keysym.sym);
             dispatch_menu_action();
@@ -566,12 +572,19 @@ static void handle_event(const SDL_Event *event)
     case SDL_MOUSEBUTTONUP:
         {
             bool pressed = (event->type == SDL_MOUSEBUTTONDOWN);
+            unsigned button = event->button.button;
+            if (button >= sizeof g_mouse_pressed / sizeof g_mouse_pressed[0]) break;
+            bool was_pressed = g_mouse_pressed[button];
+            g_mouse_pressed[button] = pressed;
+            if (pressed && was_pressed) break;
+            if (button != 1 && button != 3) break;
             int mx = event->button.x, my = event->button.y;
             int ww, wh;
             SDL_GetWindowSize(g_window, &ww, &wh);
             /* Presentation fills the window; map clicks back into the framebuffer. */
             if (ww > 0 && wh > 0) { mx = mx*640/ww; my = my*480/wh; }
             if (menu_is_active()) {
+                if (button != 1) break;
                 menu_handle_mouse(mx, my, pressed);
                 dispatch_menu_action();
                 break;
@@ -590,6 +603,8 @@ static void handle_event(const SDL_Event *event)
         break;
 
     case SDL_WINDOWEVENT:
+        if (event->window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+            memset(g_mouse_pressed, 0, sizeof g_mouse_pressed);
         if (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
             graph_resize(event->window.data1, event->window.data2);
         }

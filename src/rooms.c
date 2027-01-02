@@ -32,7 +32,8 @@ const char *rooms_name(RoomId id) {
 RoomId rooms_at_point(int x, int y) {
     for (int i = 0; i < ROOM_COUNT; ++i) {
         const RoomInfo *r = &s_rooms[i];
-        if (x >= r->x && x < r->x + r->w && y >= r->y && y < r->y + r->h) {
+        if (x >= r->x && (long long)x - r->x < r->w &&
+            y >= r->y && (long long)y - r->y < r->h) {
             return r->id;
         }
     }
@@ -44,5 +45,6 @@ bool rooms_contains(RoomId id, int x, int y) {
     if (!r) {
         return false;
     }
-    return (x >= r->x && x < r->x + r->w && y >= r->y && y < r->y + r->h);
+    return (x >= r->x && (long long)x - r->x < r->w &&
+            y >= r->y && (long long)y - r->y < r->h);
 }

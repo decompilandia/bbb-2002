@@ -14,7 +14,6 @@
 #include <string.h>
 
 static bool initialized;
-static float animation_time;
 static int facing[GAME_MAX_PARTICIPANTS];
 static bool flipped[GAME_MAX_PARTICIPANTS];
 
@@ -28,21 +27,38 @@ bool house_render_init(void) {
     }
     return initialized;
 }
-void house_render_shutdown(void) { initialized = false; animation_time = 0; house_view_shutdown(); }
+void house_render_shutdown(void) { initialized = false; house_view_shutdown(); }
 void house_render_update(float dt) {
     if (!isfinite(dt) || dt <= 0) return;
-    animation_time = fmodf(animation_time+dt, 1024.f);
     GameState *gs = game_get_state();
     if (!gs) return;
     for (int i = 0; i < gs->participant_count; i++) {
         float dx, dy;
         walk_direction(i, &dx, &dy);
-        if (gs->participants[i].state != PARTICIPANT_STATE_WALKING || (!dx && !dy)) continue;
+        if (!walk_is_moving(i) || (!dx && !dy)) continue;
         /* GRAPH 0..71: nine headings per row, 0=back, 4=side, 8=front.
          * Use float movement, not differences of rounded screen positions. */
         facing[i] = (int)lroundf(atan2f(fabsf(dx), -dy)*8.f/(float)M_PI);
         if (dx) flipped[i] = dx < 0;
     }
+}
+
+static int actor_frame(int i) {
+    Participant *p = &game_get_state()->participants[i];
+    float dx,dy; walk_direction(i,&dx,&dy);
+    participant_anim_action_t act = PARTICIPANT_ANIM_IDLE;
+    if (walk_is_moving(i) && (dx || dy)) act = PARTICIPANT_ANIM_WALK;
+    else if (p->state == PARTICIPANT_STATE_SWIMMING) act = PARTICIPANT_ANIM_SWIM;
+    else if (p->state == PARTICIPANT_STATE_SLEEPING) act = PARTICIPANT_ANIM_LIE_DOWN;
+    else if (p->state == PARTICIPANT_STATE_COOKING) act = PARTICIPANT_ANIM_COOK;
+    else if (p->state == PARTICIPANT_STATE_TALKING) act = PARTICIPANT_ANIM_TALK;
+    return participant_anim_frame(act, facing[i], walk_animation_time(i));
+}
+bool house_render_actor_hit(int i, int x, int y) {
+    GameState *g = game_get_state();
+    if (!initialized || !g || i < 0 || i >= g->participant_count) return false;
+    int sx,sy; house_view_project(g->participants[i].x,g->participants[i].y,&sx,&sy);
+    return artwork_actor_hit(i%12,actor_frame(i),sx,sy,flipped[i],house_view_scale(),x,y);
 }
 
 static void shadow(int x, int y, bool selected) {
@@ -105,13 +121,7 @@ void house_render_frame(void) {
         /* Frente 17: frame pelo modulo participant_anim (walk/idle
          * identicos as formulas provadas; demais estados = idle ate
          * haver evidencia de sprite por acao no decomp). */
-        participant_anim_action_t act = PARTICIPANT_ANIM_IDLE;
-        if (p->state == PARTICIPANT_STATE_WALKING) act = PARTICIPANT_ANIM_WALK;
-        else if (p->state == PARTICIPANT_STATE_SWIMMING) act = PARTICIPANT_ANIM_SWIM;
-        else if (p->state == PARTICIPANT_STATE_SLEEPING) act = PARTICIPANT_ANIM_LIE_DOWN;
-        else if (p->state == PARTICIPANT_STATE_COOKING) act = PARTICIPANT_ANIM_COOK;
-        else if (p->state == PARTICIPANT_STATE_TALKING) act = PARTICIPANT_ANIM_TALK;
-        int frame = participant_anim_frame(act, facing[i], animation_time);
+        int frame = actor_frame(i);
         artwork_actor_scaled(i%12, frame, sx, sy,
                       flipped[i], scale);
     }
