@@ -6,6 +6,7 @@
 #include "font.h"
 #include "game.h"
 #include "house_render.h"
+#include "house_input.h"
 #include "house_view.h"
 #include "hud.h"
 #include "menu.h"
@@ -189,6 +190,43 @@ static void collisions(void (*check)(int, const char *)) {
     check(!solid,"bug 3: separacao de pessoas nao empurra ninguem para dentro da mesa");
 }
 
+static void player_passages(void (*check)(int, const char *)) {
+    simulation_init(2002);
+    int spawn_ok=1;
+    GameState *g=game_get_state();
+    for(int i=0;i<g->participant_count;i++)
+        spawn_ok &= !walk_blocked(g->participants[i].x,g->participants[i].y);
+    check(spawn_ok,"jogador: todos os 12 spawns ficam no piso livre");
+    const int starts[][2]={{165,115},{200,103}};
+    int routes=1;
+    for(int k=0;k<2;k++) {
+        isolate_player(starts[k][0],starts[k][1]);
+        for(int back=0;back<2;back++) {
+            int x=back?starts[k][0]:240,y=back?starts[k][1]:163;
+            walk_order(0,x,y);
+            for(int t=0;t<1500 && walk_is_moving(0);t++) {
+                walk_update(.02f);
+                routes &= !walk_blocked(g->participants[0].x,g->participants[0].y);
+            }
+            routes &= !walk_is_moving(0) && abs(g->participants[0].x-x)<=2 && abs(g->participants[0].y-y)<=2;
+        }
+    }
+    check(routes,"jogador: sai e volta aos dois quartos pelas soleiras MAPS sem atravessar solidos");
+    /* Bounds and hit boxes use the same click anchor, including bottom rows. */
+    simulation_init(2002); simulation_choose(4); simulation_dismiss();
+    simulation_profile(3); simulation_dismiss();
+    house_render_frame();
+    int px,py; Participant *other=&g->participants[6];
+    house_view_project(other->x,other->y,&px,&py);
+    house_input_click(px,py-25);
+    int mx,my,w,h; house_input_menu_bounds(&mx,&my,&w,&h);
+    check(house_input_target()==6 && house_input_action_count()==13 && mx>=0 && my>=0 &&
+          mx+w<=640 && my+h<=480 && mx==(px>640-w?640-w:px) &&
+          my==(py-25>480-h?480-h:py-25),
+          "jogador: menu abre no clique, ajusta bordas e preserva as 13 acoes");
+    house_input_close();
+}
+
 static void camera(void (*check)(int, const char *)) {
     isolate_player(270,180); house_view_follow(); house_view_prepare();
     int sx,sy; house_view_project(270,180,&sx,&sy);
@@ -231,7 +269,7 @@ void bug_selftest_run(void (*check)(int, const char *)) {
     simulation_init(2002); simulation_dismiss(); simulation_profile(3); simulation_dismiss();
     hud_init(); hud_set_status(simulation_needs(),0,0); house_shots = 1;
     check(house_render_init(),"bugs: casa original carregada");
-    actors(check); collisions(check); camera(check);
+    actors(check); collisions(check); player_passages(check); camera(check);
     house_render_shutdown(); artwork_shutdown(); window_shutdown(); font_shutdown();
     hud_shutdown(); house_shots = 0;
     simulation_shutdown(); daycycle_shutdown(); eventlog_shutdown(); relations_shutdown();

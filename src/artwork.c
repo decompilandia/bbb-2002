@@ -98,6 +98,16 @@ void artwork_prop(int sprite, int x, int y, float scale) {
     if (!p->pixels) p->pixels = dat_graph_load_packed(sprite, &p->w, &p->h);
     if (p->pixels) draw_scaled(p, x, y, p->w/2, p->h-12, false, scale);
 }
+bool artwork_prop_hit(int sprite,int x,int y,float scale,int mouse_x,int mouse_y) {
+    if(sprite<13320 || sprite>13415 || !isfinite(scale) || scale<=0 || scale>16)return false;
+    Picture *p=&props[sprite-13320];
+    if(!p->pixels)p->pixels=dat_graph_load_packed(sprite,&p->w,&p->h);
+    if(!p->pixels)return false;
+    int w=(int)(p->w*scale),h=(int)(p->h*scale);
+    int dx=mouse_x-x+(int)((p->w/2)*scale),dy=mouse_y-y+(int)((p->h-12)*scale);
+    return dx>=0 && dy>=0 && dx<w && dy<h &&
+        p->pixels[(dy*p->h/h)*p->w+dx*p->w/w]!=0xf81f;
+}
 
 void artwork_portrait(int index, int x, int y, int w, int h) {
     if (index < 0 || index >= 12) return;

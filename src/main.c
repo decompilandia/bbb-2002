@@ -581,7 +581,7 @@ static void handle_event(const SDL_Event *event)
                 paredao_screen_click(mx,my);
                 break;
             }
-            if (my >= 368) break; /* original HUD has no action buttons here */
+            if (my >= 368 && !house_input_menu_open()) break;
             audio_event(AUDIO_EV_CLICK);
             if(event->button.button==3)house_input_close();
             else house_input_click(mx,my);

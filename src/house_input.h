@@ -21,6 +21,7 @@ Participant *house_input_at(int x, int y);
 void house_input_click(int x, int y);
 void house_input_close(void);
 bool house_input_menu_open(void);
+void house_input_menu_bounds(int *x, int *y, int *w, int *h);
 int house_input_target(void);
 int house_input_action_count(void);
 int house_input_action_id(int row);

@@ -19,7 +19,8 @@
 
 typedef struct {
     int action, partner, third, last_action, last_chore;
-    float timer;
+    float timer, approach_timer;
+    int follow_x, follow_y;
     bool moving, resolved;
     char fsm[32];
 } Actor;
@@ -52,7 +53,8 @@ static void abort_object(int id,const char *msg,Participant *p) {
 }
 static void begin(int id,int action,int partner,int third,int x,int y) {
     Actor *a=&actors[id]; a->action=action; a->partner=partner; a->third=third;
-    a->timer=0; a->resolved=false; a->moving=true;
+    a->timer=a->approach_timer=0; a->resolved=false; a->moving=true;
+    a->follow_x=x; a->follow_y=y;
     strcpy(a->fsm,partner>=0?"WALK_PERSON":"WALK"); walk_order(id,x,y);
 }
 void autonomy_walk(int id,int x,int y) {
@@ -319,16 +321,27 @@ void autonomy_actor_update(int id,Needs *n,float dt) {
         return;
     }
     if(a->moving) {
-        if(walk_is_moving(id))return;
         if(a->partner>=0) {
             if(!valid(a->partner)) { a->action=-1; a->moving=false; return; }
             Participant *b=game_get_participant(a->partner);
-            if(abs(p->x-b->x)>35 || abs(p->y-b->y)>25) {
-                a->timer+=dt;
+            bool near=abs(p->x-b->x)<=35 && abs(p->y-b->y)<=25;
+            if(near)walk_finish_near(id,20);
+            if(!near || walk_is_moving(id)) {
+                a->timer+=dt; a->approach_timer+=dt;
                 if(a->timer>30) { a->action=-1; a->moving=false; return; }
-                walk_order(id,b->x+12,b->y+8); return;
+                if(!walk_is_moving(id) || (a->approach_timer>=.5f &&
+                   (abs(a->follow_x-b->x-12)>12 || abs(a->follow_y-b->y-8)>8))) {
+                    a->follow_x=b->x+12; a->follow_y=b->y+8; a->approach_timer=0;
+                    walk_order(id,a->follow_x,a->follow_y);
+                }
+                return;
             }
-        }
+        } else if(a->action>=399) {
+            /* Several actors may use the same furniture. An accessible
+             * approach within the separation radius is sufficient; waiting
+             * for an occupied exact waypoint used to stall forever. */
+            if(!walk_finish_near(id,10))return;
+        } else if(walk_is_moving(id))return;
         a->moving=false; a->timer=0;
     }
     a->timer+=dt;

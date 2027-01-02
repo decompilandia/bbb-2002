@@ -190,7 +190,7 @@ void simulation_init(unsigned seed) {
         for(int j=i+1;j<g->participant_count;j++) relations_set_affinity(i,j,rand()%61-30);
     }
     daycycle_init(); daycycle_register_callback(scheduled,NULL);
-    walk_reset(); autonomy_reset(); fsm_init(); fsm_bind_needs(sim.needs);
+    walk_reset(); walk_place_participants(); autonomy_reset(); fsm_init(); fsm_bind_needs(sim.needs);
     house_input_init(); house_view_follow(); initialized=true;
     notice(SIM_SELECT,3);
 }

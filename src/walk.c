@@ -7,8 +7,10 @@
 #include <string.h>
 
 #define NAV_COLS 112
-#define NAV_ROWS 80
+#define NAV_ROWS 160
 #define NAV_CELLS (NAV_COLS*NAV_ROWS)
+#define NAV_X(cell) (((cell)%NAV_COLS)*6+3.f)
+#define NAV_Y(cell) (((cell)/NAV_COLS)*3+1.5f)
 
 #define WALK_SPEED   65.0f
 #define WALK_ARRIVE  1.0f
@@ -50,7 +52,26 @@ static void load_collision_map(void) {
     map_cols = cols; map_rows = rows;
 }
 
-void walk_reset(void) { memset(ws, 0, sizeof ws); last_count = 0; load_collision_map(); }
+void walk_reset(void) {
+    memset(ws, 0, sizeof ws); last_count = 0; load_collision_map();
+}
+void walk_place_participants(void) {
+    /* New games can place an anchor inside a prop or MAPS
+     * solid. Resolve it once, before camera/input and the first path. */
+    GameState *g=game_get_state();
+    if(!g)return;
+    for(int i=0;i<g->participant_count;i++) {
+        Participant *p=&g->participants[i];
+        if(p->state==PARTICIPANT_STATE_ELIMINATED || !walk_blocked(p->x,p->y))continue;
+        float best=INFINITY; int bx=p->x,by=p->y;
+        for(int cell=0;cell<NAV_CELLS;cell++) {
+            int x=(int)lroundf(NAV_X(cell)),y=(int)lroundf(NAV_Y(cell));
+            float d=((float)x-p->x)*((float)x-p->x)+((float)y-p->y)*((float)y-p->y);
+            if(d<best && !walk_blocked(x,y)) { best=d; bx=x; by=y; }
+        }
+        p->x=bx; p->y=by;
+    }
+}
 int walk_is_moving(int idx) { return idx >= 0 && idx < GAME_MAX_PARTICIPANTS && ws[idx].has_target; }
 void walk_direction(int idx, float *dx, float *dy) {
     if (!dx || !dy) return;
@@ -86,13 +107,28 @@ static const Obstacle obstacles[] = {
     {330,232,16,7},{352,222,14,7},{309,212,14,7},{283,226,14,7} /* bancos/espreguicadeira */
 };
 
+static int map_passable(int x,int y) {
+    return x>=0 && y>=0 && (unsigned)x<map_cols && (unsigned)y<map_rows &&
+           (map_flags[x*map_rows+y]&4);
+}
+
 int walk_blocked(float x, float y)
 {
     if (!isfinite(x) || !isfinite(y)) return 1;
     if (map_cols) {
         if (x < 0 || y < 0 || x >= map_cols*12 || y >= map_rows*6) return 1;
         unsigned cx = (unsigned)(x/12), cy = (unsigned)(y/6);
-        if (!(map_flags[cx*map_rows+cy] & 4)) return 1;
+        if (!map_passable(cx,cy)) {
+            /* MAPS has diagonal door thresholds: eight-connected passable
+             * cells meet at a raster corner. Keep a one-unit portal there
+             * for continuous motion and integer participant coordinates.
+             * Cell interiors and furniture remain solid. */
+            int bx=(int)lroundf(x/12), by=(int)lroundf(y/6);
+            int portal=fabsf(x-bx*12)<=1 && fabsf(y-by*6)<=1 &&
+                ((map_passable(bx-1,by-1) && map_passable(bx,by)) ||
+                 (map_passable(bx-1,by) && map_passable(bx,by-1)));
+            if(!portal)return 1;
+        }
     }
     for (size_t i = 0; i < sizeof obstacles / sizeof obstacles[0]; ++i) {
         float dx = (x - obstacles[i].x) / obstacles[i].rx;
@@ -115,18 +151,20 @@ static int clear_segment(float x, float y, float tx, float ty) {
     return 1;
 }
 
-/* Route on half-width MAPS cells (6x6 world units). The DAT passability
+/* Route on half-size MAPS cells (6x3 world units). The DAT passability
  * and the furniture footprints are the only obstacle sources. A blocked
  * furniture target resolves to the nearest reachable approach point. */
 static void plan_path(WalkState *w) {
     w->path_count = w->path_next = 0;
+    w->goal_x=w->tx; w->goal_y=w->ty;
     if (clear_segment(w->x,w->y,w->tx,w->ty)) return;
     int start = -1;
     float closest = INFINITY;
     for (int cell = 0; cell < NAV_CELLS; cell++) {
-        float x = (cell%NAV_COLS)*6+3, y = (cell/NAV_COLS)*6+3;
+        float x = NAV_X(cell), y = NAV_Y(cell);
         float d = (x-w->x)*(x-w->x)+(y-w->y)*(y-w->y);
-        if (d < closest && !blocked_position(x,y)) { closest = d; start = cell; }
+        if (d < closest && !blocked_position(x,y) &&
+            (blocked_position(w->x,w->y) || clear_segment(w->x,w->y,x,y))) { closest = d; start = cell; }
     }
     if (start < 0) { w->has_target = false; return; }
     int parent[NAV_CELLS], queue[NAV_CELLS];
@@ -135,15 +173,15 @@ static void plan_path(WalkState *w) {
     queue[tail++] = start; parent[start] = start; closest = INFINITY;
     while (head < tail) {
         int cell = queue[head++], cx = cell%NAV_COLS, cy = cell/NAV_COLS;
-        float x = cx*6+3, y = cy*6+3;
+        float x = NAV_X(cell), y = NAV_Y(cell);
         float d = (x-w->tx)*(x-w->tx)+(y-w->ty)*(y-w->ty);
         if (d < closest) { closest = d; best = cell; }
-        static const int dx[] = {-1,1,0,0}, dy[] = {0,0,-1,1};
-        for (int dir = 0; dir < 4; dir++) {
+        static const int dx[] = {-1,1,0,0,-1,-1,1,1}, dy[] = {0,0,-1,1,-1,1,-1,1};
+        for (int dir = 0; dir < 8; dir++) {
             int nx = cx+dx[dir], ny = cy+dy[dir];
             if (nx < 0 || nx >= NAV_COLS || ny < 0 || ny >= NAV_ROWS) continue;
             int next = ny*NAV_COLS+nx;
-            if (parent[next] >= 0 || !clear_segment(x,y,nx*6+3,ny*6+3)) continue;
+            if (parent[next] >= 0 || !clear_segment(x,y,NAV_X(next),NAV_Y(next))) continue;
             parent[next] = cell; queue[tail++] = next;
         }
     }
@@ -154,10 +192,10 @@ static void plan_path(WalkState *w) {
         unsigned short tmp = w->path[i];
         w->path[i] = w->path[w->path_count-1-i]; w->path[w->path_count-1-i] = tmp;
     }
-    float bx = (best%NAV_COLS)*6+3, by = (best/NAV_COLS)*6+3;
+    float bx = NAV_X(best), by = NAV_Y(best);
     if (!clear_segment(bx,by,w->tx,w->ty)) { w->goal_x = bx; w->goal_y = by; }
     else { w->goal_x = w->tx; w->goal_y = w->ty; }
-    w->tx = (start%NAV_COLS)*6+3; w->ty = (start/NAV_COLS)*6+3;
+    w->tx = NAV_X(start); w->ty = NAV_Y(start);
     w->path_next = 1;
 }
 
@@ -172,6 +210,20 @@ static void sync_participant(GameState *g, int i)
 {
     g->participants[i].x = (int)lroundf(ws[i].x);
     g->participants[i].y = (int)lroundf(ws[i].y);
+}
+
+int walk_finish_near(int idx,float radius) {
+    GameState *g=game_get_state();
+    int i=resolve_index(g,idx);
+    if(i<0 || i>=GAME_MAX_PARTICIPANTS || !isfinite(radius) || radius<0)return 0;
+    WalkState *w=&ws[i];
+    if(!w->has_target)return 1;
+    if(hypotf(w->goal_x-w->x,w->goal_y-w->y)>radius ||
+       !clear_segment(w->x,w->y,w->goal_x,w->goal_y))return 0;
+    w->has_target=false; w->path_count=w->path_next=0;
+    if(g->participants[i].state==PARTICIPANT_STATE_WALKING)
+        g->participants[i].state=PARTICIPANT_STATE_ALIVE;
+    return 1;
 }
 
 static void reset_slot(int i, GameState *g)
@@ -239,6 +291,24 @@ static void walk_step(float dt)
 
         if (ws[i].has_target &&
             g->participants[i].state != PARTICIPANT_STATE_ELIMINATED) {
+            /* Intermediate grid points are not destinations. Skip visible
+             * points so a person standing on one cannot deadlock the route. */
+            if(ws[i].path_count) {
+                if(clear_segment(ws[i].x,ws[i].y,ws[i].goal_x,ws[i].goal_y)) {
+                    ws[i].path_count=ws[i].path_next=0;
+                    ws[i].tx=ws[i].goal_x; ws[i].ty=ws[i].goal_y;
+                } else {
+                    int end=ws[i].path_next+12;
+                    if(end>=ws[i].path_count)end=ws[i].path_count-1;
+                    for(int n=end;n>=ws[i].path_next;n--) {
+                        int cell=ws[i].path[n];
+                        if(clear_segment(ws[i].x,ws[i].y,NAV_X(cell),NAV_Y(cell))) {
+                            ws[i].tx=NAV_X(cell); ws[i].ty=NAV_Y(cell);
+                            ws[i].path_next=n+1; break;
+                        }
+                    }
+                }
+            }
             float dx = ws[i].tx - ws[i].x;
             float dy = ws[i].ty - ws[i].y;
             float dist = sqrtf(dx * dx + dy * dy);
@@ -252,7 +322,7 @@ static void walk_step(float dt)
                 }
                 if (ws[i].path_next < ws[i].path_count) {
                     int cell = ws[i].path[ws[i].path_next++];
-                    ws[i].tx = (cell%NAV_COLS)*6+3; ws[i].ty = (cell/NAV_COLS)*6+3;
+                    ws[i].tx = NAV_X(cell); ws[i].ty = NAV_Y(cell);
                     continue;
                 }
                 if (ws[i].path_count) {
@@ -274,6 +344,14 @@ static void walk_step(float dt)
                     float c = cosf(turns[t]), s = sinf(turns[t]);
                     float nx = ws[i].x + (ux * c - uy * s) * step;
                     float ny = ws[i].y + (ux * s + uy * c) * step;
+                    int occupied=0;
+                    for(int j=0;j<g->participant_count;j++) {
+                        if(j==i || g->participants[j].state==PARTICIPANT_STATE_ELIMINATED)continue;
+                        float ox=g->participants[j].x,oy=g->participants[j].y;
+                        float old=hypotf(ws[i].x-ox,ws[i].y-oy),next=hypotf(nx-ox,ny-oy);
+                        if(next<WALK_SEP && next<old) { occupied=1; break; }
+                    }
+                    if(occupied)continue;
                     if (!blocked_position(nx, ny) || blocked_position(ws[i].x, ws[i].y)) {
                         ws[i].dx = nx-ws[i].x; ws[i].dy = ny-ws[i].y;
                         ws[i].x = nx; ws[i].y = ny; moved = 1; break;

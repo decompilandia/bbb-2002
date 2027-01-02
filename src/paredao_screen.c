@@ -112,7 +112,8 @@ void paredao_screen_render(void) {
         if (strcmp(simulation_message(), menu_get_string(title_id(s))) != 0)
             center(simulation_message(),79,0xffff,1);
         int n=g->voting.nominee_count,w=174,gap=16;
-        if(n<0)n=0; if(n>3)n=3;
+        if(n<0)n=0;
+        if(n>3)n=3;
         int left=n>0?(640-(n*w+(n-1)*gap))/2:0;
         for(int i=0;i<n;i++) {
             int id=g->voting.nominees[i],x=left+i*(w+gap);

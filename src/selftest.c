@@ -223,9 +223,14 @@ int selftest_run(void) {
             }
         test_assert(w >= 0, "ha participante vivo para walk");
         if (w >= 0) {
+            GameState fixture=*gs;
+            /* Collision/path unit test: remove the unrelated saved crowd. */
+            for(int i=0;i<gs->participant_count;i++)
+                if(i!=w)gs->participants[i].state=PARTICIPANT_STATE_ELIMINATED;
             gs->paused = false;
             gs->participants[w].x = 100; gs->participants[w].y = 100;
             gs->participants[w].state = PARTICIPANT_STATE_ALIVE;
+            walk_reset();
             walk_order(w, 300, 100);
             for (int i = 0; i < 100; i++) walk_update(0.1f);
             test_assert(gs->participants[w].x > 250, "walk anda ate o alvo");
@@ -247,6 +252,7 @@ int selftest_run(void) {
             }
             test_assert(!dentro && gs->participants[w].x > 165,
                         "walk desvia da cama sem atravessar");
+            *gs=fixture;walk_reset();
         }
     }
     {
@@ -558,12 +564,15 @@ int selftest_run(void) {
     float energy=live[5].sleep; live[5].sleep=0;
     test_assert(!autonomy_interact(5,1,380,-1),"energia baixa bloqueia acao com texto original");
     live[5].sleep=energy;
+    /* Social effect fixture; the SDL player test keeps all 12 NPCs live. */
+    for(int i=0;i<g->participant_count;i++)
+        if(i!=1 && i!=5)g->participants[i].state=PARTICIPANT_STATE_ELIMINATED;
     g->participants[5].x=270;g->participants[5].y=140;
     g->participants[1].x=285;g->participants[1].y=145; walk_reset();
     autonomy_object(1,400,285,145);
     int affinity=relations_get_affinity(5,1),other_affinity=relations_get_affinity(5,2);
     test_assert(autonomy_interact(5,1,380,-1),"ordem social tem alvo explicito");
-    simulation_update(1);
+    for(int t=0;t<80 && relations_get_affinity(5,1)==affinity;t++)simulation_update(.1f);
     test_assert(relations_get_affinity(5,1)!=affinity && relations_get_affinity(5,2)==other_affinity &&
                 strstr(autonomy_fsm_state(5),"TALKING_")!=NULL,
                 "FSM social presencial altera apenas a relacao escolhida e registra Sim/Nao");
@@ -884,11 +893,16 @@ int selftest_run(void) {
                     simulation_cook_table(1) && simulation_steal_table(2) &&
                     simulation_table_food()<0,
                     "mesa: comer/roubar consomem o unico preparo compartilhado");
-        g6->participants[1].x=346; g6->participants[1].y=148;
-        g6->participants[2].x=346; g6->participants[2].y=148;
+        /* Use free approach points, not two actors inside the solid table.
+         * Keep other autonomous cooks out of this isolated effect test. */
+        for(int i=0;i<g6->participant_count;i++)
+            if(i!=1 && i!=2 && i!=5)g6->participants[i].state=PARTICIPANT_STATE_ELIMINATED;
+        g6->participants[1].x=336; g6->participants[1].y=134;
+        g6->participants[2].x=358; g6->participants[2].y=134;
         walk_reset();
         n6[1].hunger=70;
-        autonomy_object(1,408,346,148); simulation_update(.2f);
+        autonomy_object(1,408,346,148);
+        for(int t=0;t<80 && simulation_table_food()<0;t++)simulation_update(.1f);
         test_assert(simulation_table_food()==1 &&
                     g6->participants[1].state==PARTICIPANT_STATE_COOKING,
                     "FSM: Cozinhar preenche a mesa ao executar a acao real");
@@ -915,14 +929,16 @@ int selftest_run(void) {
                     "FSM: 378 bloqueia Cozinhar com Alimentacao muito baixa");
         simulation_cook_table(1);
         n6[2].hunger=5;
-        autonomy_object(2,414,346,148); simulation_update(1.0f);
+        autonomy_object(2,414,346,148);
+        for(int t=0;t<80 && n6[2].hunger<=5;t++)simulation_update(.1f);
         test_assert(simulation_table_food()<0 && n6[2].hunger>5,
                     "FSM: Roubar Comida consome a mesa e alimenta o ladrao");
         simulation_cook_table(1);
         n6[2].acceptance=50;
         n6[2].hunger=50;
         g6->participants[2].state=PARTICIPANT_STATE_ALIVE;
-        autonomy_object(2,403,346,148); simulation_update(.2f);
+        autonomy_object(2,403,346,148);
+        for(int t=0;t<80 && n6[2].acceptance<=50;t++)simulation_update(.1f);
         test_assert(n6[2].acceptance>50 &&
                     g6->participants[2].state==PARTICIPANT_STATE_SWEEPING,
                     "FSM: Varrer Cozinha (403) sobe Aceitacao (STRING 356)");
@@ -1904,6 +1920,35 @@ int selftest_run(void) {
         test_assert(!confessional_record(0, -1, 12, 50) &&
                     !confessional_record(0, 1, 24, 50),
                     "frente37: confessionario recusa dia/hora invalidos");
+        { FinalThreeResult fr38; int ids38[3] = {1, 2, 3};
+          int bad38[3] = {50, -1, 20}; int over38[3] = {50, 101, 20};
+          fr38.ordered_ids[0] = 777; fr38.winner_id = 888;
+          test_assert(final_three_resolve(ids38, bad38, 1, &fr38) == -1 &&
+                      fr38.ordered_ids[0] == 777 && fr38.winner_id == 888 &&
+                      final_three_resolve(ids38, over38, 1, &fr38) == -1,
+                      "frente38: final_ranking invalido nao escreve parcial em out"); }
+        test_assert(rooms_at_point(INT_MAX, INT_MAX) == ROOM_NONE &&
+                    rooms_at_point(INT_MIN, 100) == ROOM_NONE &&
+                    !rooms_contains(ROOM_QUARTO, INT_MAX, 100) &&
+                    rooms_at_point(115, 100) == ROOM_QUARTO,
+                    "frente38: rooms extremo sem overflow e ponto valido ok");
+        { interf_shutdown(); interf_set_screen(SCREEN_MAIN_MENU);
+          interf_hide_menu(); interf_update(NAN);
+          test_assert(interf_get_screen() == SCREEN_NONE &&
+                      !interf_validate_resources() &&
+                      !interf_is_menu_visible(),
+                      "frente38: interf sem init recusa set_screen/hide/update");
+          interf_init(); interf_update(-1.0f); interf_update(INFINITY);
+          test_assert(interf_get_screen() == SCREEN_TITLE &&
+                      interf_validate_resources(),
+                      "frente38: interf init ok e dt invalido ignorado");
+          interf_shutdown(); }
+        { char long38[600]; memset(long38, 'a', sizeof long38 - 1);
+          long38[sizeof long38 - 1] = '\0';
+          screenshot_set_directory("f38-dir");
+          screenshot_set_directory(long38);
+          test_assert(strcmp(screenshot_get_directory(), "f38-dir") == 0,
+                      "frente38: screenshot recusa diretorio longo sem truncar"); }
     }
 
     /* 18. Cleanup */

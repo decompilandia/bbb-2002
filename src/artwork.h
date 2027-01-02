@@ -10,6 +10,7 @@ bool artwork_region(int id, int sx, int sy, int sw, int sh,
 void artwork_actor(int participant_index, int frame, int x, int y, bool flip);
 void artwork_actor_scaled(int participant_index, int frame, int x, int y, bool flip, float scale);
 void artwork_prop(int sprite, int x, int y, float scale);
+bool artwork_prop_hit(int sprite, int x, int y, float scale, int mouse_x, int mouse_y);
 void artwork_portrait(int participant_index, int x, int y, int w, int h);
 void artwork_shutdown(void);
 #endif
